@@ -179,7 +179,7 @@ namespace Tockpit
                 PasswordBox.Text = _settings.Password;
                 RememberPasswordBox.IsChecked = true;
             }
-            MainPhotoFolderBox.Text = _settings.PhotoFolder;
+            UpdateSettingsTooltip();
 
             if (_settings.WindowWidth >= MinWidth) Width = _settings.WindowWidth;
             if (_settings.WindowHeight >= MinHeight) Height = _settings.WindowHeight;
@@ -204,7 +204,10 @@ namespace Tockpit
 
         public string GlobalPhotoFolder => _settings.ResolvedPhotoFolder;
 
-        private void MainPhotoFolderBox_LostFocus(object? sender, RoutedEventArgs e) { }
+        private void UpdateSettingsTooltip() =>
+            ToolTip.SetTip(SettingsBtn, string.IsNullOrWhiteSpace(_settings.PhotoFolder)
+                ? "Einstellungen (Foto-Ordner: nicht gesetzt)"
+                : $"Einstellungen (Foto-Ordner: {_settings.PhotoFolder})");
 
         private async void MainBrowseFolderBtn_Click(object? sender, RoutedEventArgs e)
         => await OpenSettingsWindowAsync();
@@ -227,14 +230,9 @@ namespace Tockpit
                 _settings.Username = user;
                 SaveSettings();
                 ThemeManager.Apply(_settings.Theme);
-                _isLoggedIn = true;
-                AppTitleText.Text = string.IsNullOrEmpty(_service.TeacherShortName)
-                    ? "Teachers Cockpit"
-                    : $"Teachers Cockpit - {_service.TeacherShortName}";
                 StatusText.Text = "";
                 RememberPassword(RememberPasswordBox.IsChecked == true ? pass : "");
-                LoginPanel.IsVisible = false;
-                TimetablePanel.IsVisible = true;
+                SetSignedIn(true);
                 await LoadWeekAsync(_currentWeekStart);
                 _ = Task.Run(() => LoadMoodleCoursesAsync());
                 _ = Task.Run(() => MoodleStartupCheckAsync());
@@ -458,7 +456,7 @@ namespace Tockpit
                 _settings.MoodleUrl       = settingsCopy.MoodleUrl;
                 _settings.ExcelDebugLog   = settingsCopy.ExcelDebugLog;
                 SaveSettings();
-                MainPhotoFolderBox.Text = _settings.PhotoFolder;
+                UpdateSettingsTooltip();
                 ThemeManager.Apply(_settings.Theme);
                 LoadWerkstaetteDirectory();
             }
@@ -483,9 +481,7 @@ namespace Tockpit
                 if (!await _service.EnsureSessionAsync())
                 {
                     StatusText.Text = "Sitzung abgelaufen - bitte neu anmelden";
-                    _isLoggedIn = false;
-                    TimetablePanel.IsVisible = false;
-                    LoginPanel.IsVisible = true;
+                    SetSignedIn(false);
                     return;
                 }
                 List<WebUntisLesson> lessons;

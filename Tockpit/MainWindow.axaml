@@ -30,7 +30,18 @@
                     <Button x:Name="MoodleBtn" Content="&#x1F4E6; Moodle Abgaben" Classes="modern-button"
                             Background="#4A148C" Margin="0,0,8,0" Click="MoodleBtn_Click"/>
                     <Button x:Name="StudentListsBtn" Content="&#x1F4E7; Schülerlisten" Classes="modern-button"
-                            Background="#B71C1C" Click="StudentListsBtn_Click"/>
+                            Background="#B71C1C" Margin="0,0,8,0" Click="StudentListsBtn_Click"/>
+                    <!-- nur auf dem Anmeldebildschirm sichtbar; angemeldet im Menü „👤 Kürzel ▾“ -->
+                    <Button x:Name="SettingsBtn" Content="&#x2699; Einstellungen" Classes="modern-button"
+                            Background="#37474F" Click="MainBrowseFolderBtn_Click"/>
+                    <!-- Konto-Menü: Anmeldeinfo, Einstellungen, Abmelden (Einträge setzt BuildUserMenu) -->
+                    <Button x:Name="UserMenuBtn" Content="&#x1F464; &#x25BE;" Classes="modern-button"
+                            Background="#37474F" IsVisible="False"
+                            ToolTip.Tip="Konto: Anmeldeinfo, Einstellungen, Abmelden">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight"/>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -90,25 +101,6 @@
                                 <Button Grid.Column="2" Classes="nav-button" Width="40" Height="36" Click="NextWeek_Click">
                                     <Path Data="M 1,1 L 7,7 L 1,13" Stroke="#4F8EF7" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/>
                                 </Button>
-                            </Grid>
-                        </Border>
-                        <Border Background="White" CornerRadius="8" Padding="12,8" Margin="0,0,0,4" BoxShadow="0 1 6 0 #0F000000">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Foto-Ordner:" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="#3A4A6B" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                <TextBox x:Name="MainPhotoFolderBox" Grid.Column="1" LostFocus="MainPhotoFolderBox_LostFocus"
-                                         Classes="modern-textbox" IsReadOnly="True"
-                                         FontSize="12" Height="30" Padding="8,4" Background="#F8F9FB"
-                                         ToolTip.Tip="Foto-Ordner -- in Einstellungen aendern"/>
-                                <Button x:Name="MainBrowseFolderBtn" Grid.Column="2" Content="Einstellungen"
-                                        Classes="modern-button" Height="30"
-                                        Margin="6,0,0,0" FontSize="12" Padding="10,0"
-                                        Click="MainBrowseFolderBtn_Click"/>
                             </Grid>
                         </Border>
                     </StackPanel>

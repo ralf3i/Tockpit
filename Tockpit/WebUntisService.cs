@@ -260,6 +260,26 @@ namespace Tockpit
             catch (Exception ex) { return (false, ex.Message); }
         }
 
+        // Meldet bei WebUntis ab (best effort) und vergisst die Zugangsdaten, damit
+        // EnsureSessionAsync nicht still wieder anmeldet.
+        public async Task LogoutAsync()
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(_rpcUrl))
+                    await RpcAsync(new { id = "logout", method = "logout", @params = new { }, jsonrpc = "2.0" });
+            }
+            catch { }
+            _savedUser = "";
+            _savedPass = "";
+            _jwt = "";
+            _jwtFetchedUtc = DateTime.MinValue;
+            _lastRpcOkUtc = DateTime.MinValue;
+            _personId = 0;
+            _personType = 5;
+            TeacherShortName = "";
+        }
+
         // Re-authenticates silently when session has expired (WebUntis ~30 min timeout).
         // Skips the probe round-trip when an RPC call succeeded within the last 10 minutes.
         public async Task<bool> EnsureSessionAsync()
