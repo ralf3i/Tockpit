@@ -60,6 +60,8 @@ namespace Tockpit
         private readonly List<string> _photoLog = new();
 
         private readonly string _dataDir;
+        // liefert die aktuelle Namensmaske aus den Einstellungen (für den ✨-Button)
+        private readonly Func<string>? _excelPathMask;
         private string SeatingDir => Path.Combine(_dataDir, "Seating");
         private string PositionFile => Path.Combine(SeatingDir, _lessonKey + "_pos.json");
         private string ExcelPathFile => Path.Combine(SeatingDir, _lessonKey + "_xlpath.txt");
@@ -79,9 +81,11 @@ namespace Tockpit
         public SeatingWindow(List<WebUntisLesson> allLessons, List<StudentInfo> students,
                              WebUntisService service,
                              string globalPhotoFolder = "",
-                             string dataDir = "")
+                             string dataDir = "",
+                             Func<string>? excelPathMask = null)
         {
             InitializeComponent();
+            _excelPathMask = excelPathMask;
             _lesson = allLessons.First();
             _students = students;
             _service = service;
@@ -159,21 +163,20 @@ namespace Tockpit
             catch { }
         }
 
-        // ── Excel-Pfad: Ordner wählen ─────────────────────────────────────────
-        private async void BrowseFolderBtn_Click(object? sender, RoutedEventArgs e)
+        // ── Excel-Pfad: automatisch aus der Namensmaske (Einstellungen) ───────
+        private async void AutoExcelPathBtn_Click(object? sender, RoutedEventArgs e)
         {
-            var current = ExcelFilePath;
-            string? startDir = null;
-            if (!string.IsNullOrEmpty(current))
+            var mask = _excelPathMask?.Invoke() ?? "";
+            var classes = string.Join("-", _lesson.Classes.Select(c => c.Name));
+            var subj = string.Join("-", _lesson.Subjects.Select(s => s.Name));
+            var day = _lesson.ParsedDate.DayOfWeek.ToString().ToUpperInvariant();
+            var path = ExcelPathMask.Expand(mask, classes, day, subj, out var error);
+            if (path == null)
             {
-                var dir = Path.GetDirectoryName(current);
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) startDir = dir;
+                await DialogHelper.ShowMessageAsync(this, error, "Namensmaske", DialogIcon.Warning);
+                return;
             }
-
-            var folder = await DialogHelper.PickFolderAsync(this, "Ordner wählen", startDir);
-            if (folder == null) return;
-
-            ExcelFilePath = Path.Combine(folder, _lessonKey + ".xlsx");
+            ExcelFilePath = path;
         }
 
         // ── Excel-Pfad: Datei direkt wählen ──────────────────────────────────
@@ -200,7 +203,7 @@ namespace Tockpit
             if (!string.IsNullOrEmpty(ExcelFilePath)) return false;
             await DialogHelper.ShowMessageAsync(this,
                 "Es wurde noch kein Excel-Pfad für diese Unterrichtseinheit festgelegt.\n\n" +
-                "Bitte über '📁 Ordner' oder '📄 Datei' einen Pfad wählen.",
+                "Bitte über '✨' (Auto) oder '📄 Datei' einen Pfad wählen.",
                 "Kein Excel-Pfad gesetzt", DialogIcon.Warning);
             return true;
         }

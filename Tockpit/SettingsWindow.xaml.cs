@@ -18,6 +18,8 @@ namespace Tockpit
             DataPathBox.Text = settings.DataPath;
             PhotoPathBox.Text = settings.PhotoFolder;
             WerkstaetteListPathBox.Text = settings.WerkstaetteListPath;
+            SeatingExcelMaskBox.Text = settings.SeatingExcelMask;
+            SeatingExcelMaskHint.Text = ExcelPathMask.Help;
             MoodleUrlBox.Text = settings.MoodleUrl;
             ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
             if (settings.Theme == "Dark")
@@ -116,7 +118,8 @@ namespace Tockpit
             _settings.DataPath      = (DataPathBox.Text ?? "").Trim();
             _settings.PhotoFolder   = (PhotoPathBox.Text ?? "").Trim();
             _settings.WerkstaetteListPath = (WerkstaetteListPathBox.Text ?? "").Trim();
-            _settings.Theme         = (ThemeDark?.IsChecked == true) ? "Dark" : "Light";
+            _settings.SeatingExcelMask = (SeatingExcelMaskBox.Text ?? "").Trim();
+            _settings.Theme        = (ThemeDark?.IsChecked == true) ? "Dark" : "Light";
             _settings.MoodleUrl     = (MoodleUrlBox.Text ?? "").Trim();
             _settings.ExcelDebugLog = ExcelDebugLogCheck.IsChecked == true;
             Close(true);

@@ -58,122 +58,137 @@
         <TextBlock Grid.Row="0" Text="Einstellungen" FontSize="20" FontWeight="Bold"
                    Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled"
-                      Padding="0,0,6,0">
-            <StackPanel>
-                <!-- Speicherpfade -->
-                <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
-                        Padding="16,12" Margin="0,0,0,12">
+        <TabControl Grid.Row="1" Padding="0">
+            <TabItem Header="Files/Pfade">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Padding="0,12,6,0">
                     <StackPanel>
-                        <TextBlock Text="Speicherpfade" FontSize="14" FontWeight="Bold"
-                                   Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
-                        <TextBlock Classes="settings-label" Text="Datenpfad für alle Einstellungen (Sitzpläne usw.)"/>
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="DataPathBox" Classes="settings-box"
-                                     ToolTip.Tip="Absoluter oder relativer Pfad (relativ zur EXE)."/>
-                            <Button Grid.Column="1" Classes="browse-btn" Content="..."
-                                    Click="BrowseDataPath_Click" ToolTip.Tip="Ordner waehlen"/>
-                        </Grid>
-                        <TextBlock Classes="hint-text"
-                                   Text="Relativer Pfad moeglich, z.B. .\Daten (relativ zur EXE). Standard: %AppData%\Tockpit&#xA;Excel-Dateien werden pro Stunde direkt im Sitzplan-Fenster konfiguriert."/>
-                        <TextBlock Classes="settings-label" Text="Foto-Ordner (Basis, Unterordner pro Klasse)"/>
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="PhotoPathBox" Classes="settings-box"
-                                     ToolTip.Tip="Absoluter oder relativer Pfad."/>
-                            <Button Grid.Column="1" Classes="browse-btn" Content="..."
-                                    Click="BrowsePhotoPath_Click" ToolTip.Tip="Ordner waehlen"/>
-                        </Grid>
-                        <TextBlock Classes="hint-text"
-                                   Text="Relativer Pfad moeglich, z.B. .\Fotos  Unterordner je Klasse werden automatisch angelegt."/>
-                    </StackPanel>
-                </Border>
+                        <!-- Speicherpfade -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Speicherpfade" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <TextBlock Classes="settings-label" Text="Datenpfad für alle Einstellungen (Sitzpläne usw.)"/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="DataPathBox" Classes="settings-box"
+                                             ToolTip.Tip="Absoluter oder relativer Pfad (relativ zur EXE)."/>
+                                    <Button Grid.Column="1" Classes="browse-btn" Content="..."
+                                            Click="BrowseDataPath_Click" ToolTip.Tip="Ordner waehlen"/>
+                                </Grid>
+                                <TextBlock Classes="hint-text"
+                                           Text="Relativer Pfad moeglich, z.B. .\Daten (relativ zur EXE). Standard: %AppData%\Tockpit"/>
+                                <TextBlock Classes="settings-label" Text="Sitzplan-Excel: Namensmaske (✨-Button im Sitzplan)"/>
+                                <TextBox x:Name="SeatingExcelMaskBox" Classes="settings-box" Margin="0,0,0,4"
+                                         Watermark="/Users/ralf/HTL/Klassen/2026_27/&lt;Class&gt;/Tockpit.xlsx"/>
+                                <TextBlock x:Name="SeatingExcelMaskHint" Classes="hint-text"/>
+                                <TextBlock Classes="settings-label" Text="Foto-Ordner (Basis, Unterordner pro Klasse)"/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PhotoPathBox" Classes="settings-box"
+                                             ToolTip.Tip="Absoluter oder relativer Pfad."/>
+                                    <Button Grid.Column="1" Classes="browse-btn" Content="..."
+                                            Click="BrowsePhotoPath_Click" ToolTip.Tip="Ordner waehlen"/>
+                                </Grid>
+                                <TextBlock Classes="hint-text"
+                                           Text="Relativer Pfad moeglich, z.B. .\Fotos  Unterordner je Klasse werden automatisch angelegt."/>
+                            </StackPanel>
+                        </Border>
 
-                <!-- Erscheinungsbild -->
-                <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
-                        Padding="16,12" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="Erscheinungsbild" FontSize="14" FontWeight="Bold"
-                                   Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
-                        <TextBlock Classes="settings-label" Text="Farbschema"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <RadioButton x:Name="ThemeLight" Content="Hell" GroupName="Theme"
-                                         Foreground="{DynamicResource LabelFg}" FontSize="13"
-                                         Margin="0,0,24,0" IsCheckedChanged="Theme_Checked"/>
-                            <RadioButton x:Name="ThemeDark" Content="Dunkel" GroupName="Theme"
-                                         Foreground="{DynamicResource LabelFg}" FontSize="13"
-                                         IsCheckedChanged="Theme_Checked"/>
-                        </StackPanel>
-                        <TextBlock x:Name="ThemeHint" Classes="hint-text"
-                                   Text="Änderung bezieht sich auch auf Klassenpläne."/>
-                    </StackPanel>
-                </Border>
+                        <!-- Moodle -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Moodle" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <TextBlock Classes="settings-label" Text="Moodle-URL"/>
+                                <TextBox x:Name="MoodleUrlBox" Classes="settings-box" Margin="0,0,0,4"/>
+                                <TextBlock Classes="hint-text"
+                                           Text="z.B. https://moodle.bulme.at — Zugangsdaten werden automatisch von WebUntis übernommen (gleicher Benutzername und Passwort)."/>
 
-                <!-- Moodle -->
-                <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
-                        Padding="16,12" Margin="0,0,0,12">
+                                <Button x:Name="TestMoodleBtn" Content="Verbindung testen" Height="32"
+                                        FontSize="12" FontWeight="SemiBold" Padding="16,0" BorderThickness="0"
+                                        CornerRadius="6" Cursor="Hand" Background="#4A148C" Foreground="White"
+                                        HorizontalAlignment="Left" Click="TestMoodleBtn_Click"/>
+                                <TextBlock x:Name="MoodleTestResult" Text="" FontSize="11" Margin="0,6,0,0"
+                                           TextWrapping="Wrap" Foreground="{DynamicResource HintFg}"/>
+                            </StackPanel>
+                        </Border>
+                        <!-- Werkstätten-Liste -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Werkstätten-Liste" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <TextBlock Classes="settings-label" Text="CSV-Datei (Kurzzeichen;Nachname;Vorname;Kategorie;Werkstaette)"/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="WerkstaetteListPathBox" Classes="settings-box"
+                                             ToolTip.Tip="Absoluter oder relativer Pfad zur CSV-Datei."/>
+                                    <Button Grid.Column="1" Classes="browse-btn" Content="..."
+                                            Click="BrowseWerkstaetteList_Click" ToolTip.Tip="CSV-Datei waehlen"/>
+                                </Grid>
+                                <TextBlock Classes="hint-text"
+                                           Text="Ordnet Lehrer-Kurzzeichen einer Kategorie zu (z.B. 'Werkstaette' = Ja/Nein). Wird in Auswertungen (Jahresexport, Stundenplan-Browser) je Stunde angezeigt, anhand der beteiligten Lehrer. Leer lassen, wenn nicht benötigt."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Misc">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Padding="0,12,6,0">
                     <StackPanel>
-                        <TextBlock Text="Moodle" FontSize="14" FontWeight="Bold"
-                                   Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
-                        <TextBlock Classes="settings-label" Text="Moodle-URL"/>
-                        <TextBox x:Name="MoodleUrlBox" Classes="settings-box" Margin="0,0,0,4"/>
-                        <TextBlock Classes="hint-text"
-                                   Text="z.B. https://moodle.bulme.at — Zugangsdaten werden automatisch von WebUntis übernommen (gleicher Benutzername und Passwort)."/>
+                        <!-- Erscheinungsbild -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Erscheinungsbild" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <TextBlock Classes="settings-label" Text="Farbschema"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <RadioButton x:Name="ThemeLight" Content="Hell" GroupName="Theme"
+                                                 Foreground="{DynamicResource LabelFg}" FontSize="13"
+                                                 Margin="0,0,24,0" IsCheckedChanged="Theme_Checked"/>
+                                    <RadioButton x:Name="ThemeDark" Content="Dunkel" GroupName="Theme"
+                                                 Foreground="{DynamicResource LabelFg}" FontSize="13"
+                                                 IsCheckedChanged="Theme_Checked"/>
+                                </StackPanel>
+                                <TextBlock x:Name="ThemeHint" Classes="hint-text"
+                                           Text="Änderung bezieht sich auch auf Klassenpläne."/>
+                            </StackPanel>
+                        </Border>
 
-                        <Button x:Name="TestMoodleBtn" Content="Verbindung testen" Height="32"
-                                FontSize="12" FontWeight="SemiBold" Padding="16,0" BorderThickness="0"
-                                CornerRadius="6" Cursor="Hand" Background="#4A148C" Foreground="White"
-                                HorizontalAlignment="Left" Click="TestMoodleBtn_Click"/>
-                        <TextBlock x:Name="MoodleTestResult" Text="" FontSize="11" Margin="0,6,0,0"
-                                   TextWrapping="Wrap" Foreground="{DynamicResource HintFg}"/>
+                        <!-- Diagnose -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Diagnose" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <CheckBox x:Name="ExcelDebugLogCheck"
+                                          Content="Excel-Debug-Log aktivieren"
+                                          Foreground="{DynamicResource LabelFg}" FontSize="13"
+                                          Margin="0,0,0,6"/>
+                                <TextBlock Classes="hint-text"
+                                           Text="Schreibt beim Excel-Speichern detaillierte Schritte und Fehler-Details in:%AppData%\Tockpit\excel_debug.log&#xA;Nur für Fehlersuche aktivieren – danach wieder deaktivieren."/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
-                <!-- Werkstätten-Liste -->
-                <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
-                        Padding="16,12" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="Werkstätten-Liste" FontSize="14" FontWeight="Bold"
-                                   Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
-                        <TextBlock Classes="settings-label" Text="CSV-Datei (Kurzzeichen;Nachname;Vorname;Kategorie;Werkstaette)"/>
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="WerkstaetteListPathBox" Classes="settings-box"
-                                     ToolTip.Tip="Absoluter oder relativer Pfad zur CSV-Datei."/>
-                            <Button Grid.Column="1" Classes="browse-btn" Content="..."
-                                    Click="BrowseWerkstaetteList_Click" ToolTip.Tip="CSV-Datei waehlen"/>
-                        </Grid>
-                        <TextBlock Classes="hint-text"
-                                   Text="Ordnet Lehrer-Kurzzeichen einer Kategorie zu (z.B. 'Werkstaette' = Ja/Nein). Wird in Auswertungen (Jahresexport, Stundenplan-Browser) je Stunde angezeigt, anhand der beteiligten Lehrer. Leer lassen, wenn nicht benötigt."/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Diagnose -->
-                <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
-                        Padding="16,12" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="Diagnose" FontSize="14" FontWeight="Bold"
-                                   Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
-                        <CheckBox x:Name="ExcelDebugLogCheck"
-                                  Content="Excel-Debug-Log aktivieren"
-                                  Foreground="{DynamicResource LabelFg}" FontSize="13"
-                                  Margin="0,0,0,6"/>
-                        <TextBlock Classes="hint-text"
-                                   Text="Schreibt beim Excel-Speichern detaillierte Schritte und Fehler-Details in:%AppData%\Tockpit\excel_debug.log&#xA;Nur für Fehlersuche aktivieren – danach wieder deaktivieren."/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button x:Name="CancelBtn" Content="Abbrechen" Classes="action-btn"

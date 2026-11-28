@@ -480,6 +480,7 @@ namespace Tockpit
                 Theme           = _settings.Theme,
                 MoodleUrl       = _settings.MoodleUrl,
                 ExcelDebugLog   = _settings.ExcelDebugLog,
+                SeatingExcelMask = _settings.SeatingExcelMask,
             };
             var win = new SettingsWindow(settingsCopy);
             if (await win.ShowDialog<bool>(this))
@@ -490,6 +491,7 @@ namespace Tockpit
                 _settings.Theme           = settingsCopy.Theme;
                 _settings.MoodleUrl       = settingsCopy.MoodleUrl;
                 _settings.ExcelDebugLog   = settingsCopy.ExcelDebugLog;
+                _settings.SeatingExcelMask = settingsCopy.SeatingExcelMask;
                 SaveSettings();
                 UpdateSettingsTooltip();
                 ThemeManager.Apply(_settings.Theme);
@@ -1741,7 +1743,8 @@ namespace Tockpit
             if (_seatingWindows.TryGetValue(key, out var existing))
             { existing.Activate(); return; }
             var win = new SeatingWindow(lessonGroup, students, _service,
-            globalPhotoFolder: GlobalPhotoFolder, dataDir: DataDir);
+            globalPhotoFolder: GlobalPhotoFolder, dataDir: DataDir,
+            excelPathMask: () => _settings.SeatingExcelMask);
             win.Closed += (s, e) => _seatingWindows.Remove(key);
             _seatingWindows[key] = win;
             WindowPlacement.Attach(win, "Sitzplan", this);
@@ -1906,6 +1909,8 @@ namespace Tockpit
         // CSV-Liste Kurzzeichen -> Werkstätte ja/nein (z.B. aus "Liste_MU.xlsx" konvertiert,
         // siehe WerkstaetteDirectory), für die Werkstätte/Theorie-Kennzeichnung in Auswertungen.
         public string WerkstaetteListPath { get; set; } = "";
+        // Namensmaske für Sitzplan-Excel-Dateien (✨-Button im Sitzplan), siehe ExcelPathMask
+        public string SeatingExcelMask { get; set; } = "";
 
         private static readonly string _appDataDefault = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
