@@ -168,6 +168,25 @@ namespace Tockpit
             _personId = r["personId"]?.Value<int>() ?? 0;
             _personType = r["personType"]?.Value<int>() ?? 5;
             await FetchJwtAsync();
+            TeacherShortName = await FetchOwnTeacherShortNameAsync();
+        }
+
+        // Kürzel der angemeldeten Lehrkraft (z. B. "SH"), leer wenn nicht ermittelbar.
+        public string TeacherShortName { get; private set; } = "";
+
+        private async Task<string> FetchOwnTeacherShortNameAsync()
+        {
+            if (_personType != 2 || _personId <= 0) return "";
+            try
+            {
+                var te = await RpcAsync(new { id = "me", method = "getTeachers", @params = new { }, jsonrpc = "2.0" });
+                if (te["result"] is JArray ta)
+                    foreach (var t in ta)
+                        if (t["id"]?.Value<int>() == _personId)
+                            return t["name"]?.ToString() ?? "";
+            }
+            catch { }
+            return "";
         }
 
         private async Task FetchJwtAsync()

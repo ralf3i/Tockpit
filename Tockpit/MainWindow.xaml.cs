@@ -228,7 +228,10 @@ namespace Tockpit
                 SaveSettings();
                 ThemeManager.Apply(_settings.Theme);
                 _isLoggedIn = true;
-                StatusText.Text = $"Angemeldet: {user} ({_service.GetUserInfo()})";
+                AppTitleText.Text = string.IsNullOrEmpty(_service.TeacherShortName)
+                    ? "Teachers Cockpit"
+                    : $"Teachers Cockpit - {_service.TeacherShortName}";
+                StatusText.Text = "";
                 RememberPassword(RememberPasswordBox.IsChecked == true ? pass : "");
                 LoginPanel.IsVisible = false;
                 TimetablePanel.IsVisible = true;
