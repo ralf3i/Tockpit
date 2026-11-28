@@ -82,7 +82,41 @@ namespace Tockpit
             LoadSettings();
             _service.OnProgress += msg => Dispatcher.UIThread.Invoke(() => StudentCountLabel.Text = msg);
             Closing += (_, _) => SaveSettings();
+            Opened += (_, _) => TryAutoLogin();
         }
+
+        // Ist "Passwort merken" aktiv (Benutzername + gespeichertes Passwort vorhanden), meldet sich
+        // das Programm beim Start automatisch an. Schlägt das fehl, bleibt die Anmeldemaske mit der
+        // Fehlermeldung sichtbar. Mit gedrückter Umschalttaste beim Start wird nicht automatisch angemeldet
+        // (z. B. um ein anderes Konto zu verwenden).
+        private void TryAutoLogin()
+        {
+            if (_isLoggedIn || IsShiftHeld()) return;
+            if (string.IsNullOrEmpty(_settings.Username) || string.IsNullOrEmpty(_settings.Password) ||
+                string.IsNullOrEmpty(_settings.School) || string.IsNullOrEmpty(_settings.Server)) return;
+            LoginBtn_Click(this, new RoutedEventArgs());
+        }
+
+        private static bool IsShiftHeld()
+        {
+            try
+            {
+                // macOS: aktuelle Modifier-Tasten (CGEventSourceFlagsState, kCGEventSourceStateCombinedSessionState)
+                if (OperatingSystem.IsMacOS())
+                    return (CGEventSourceFlagsState(0) & 0x20000 /* kCGEventFlagMaskShift */) != 0;
+                // Windows: höchstes Bit gesetzt = Taste gerade gedrückt (VK_SHIFT = 0x10)
+                if (OperatingSystem.IsWindows())
+                    return (GetAsyncKeyState(0x10) & 0x8000) != 0;
+            }
+            catch { }
+            return false; // Linux: keine einfache, zuverlässige Abfrage — dann immer automatisch anmelden
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+        private static extern ulong CGEventSourceFlagsState(int stateID);
 
         private void LoadSettings()
         {
@@ -92,9 +126,47 @@ namespace Tockpit
                     _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_settingsPath)) ?? new();
             }
             catch { }
+            LoadPassword();
             ApplySettingsToUI();
             ThemeManager.Apply(_settings.Theme);
             LoadWerkstaetteDirectory();
+        }
+
+        // Holt das gemerkte Passwort aus dem Passwortspeicher des Systems. Steht in einer alten
+        // settings.json noch ein Klartext-Passwort, wird es einmalig dorthin übernommen und aus
+        // der Datei entfernt. Klappt das nicht (kein sicherer Speicher verfügbar), wird das
+        // Klartext-Passwort trotzdem entfernt — dann muss man es beim nächsten Start neu eingeben.
+        private void LoadPassword()
+        {
+            if (!string.IsNullOrEmpty(_settings.LegacyPlainPassword))
+            {
+                if (SecretStore.Save(_settings.LegacyPlainPassword))
+                    _settings.Password = _settings.LegacyPlainPassword;
+                _settings.LegacyPlainPassword = null;
+                // Direkt schreiben, nicht über SaveSettings(): das würde die (noch nicht
+                // angewendete) Fenstergröße aus dem Konstruktor übernehmen.
+                try { File.WriteAllText(_settingsPath, JsonSerializer.Serialize(_settings)); } catch { }
+                return;
+            }
+            _settings.LegacyPlainPassword = null;
+            _settings.Password = SecretStore.Load();
+        }
+
+        // Merkt sich das Passwort (oder vergisst es) im Passwortspeicher des Systems.
+        private void RememberPassword(string password)
+        {
+            if (string.IsNullOrEmpty(password))
+            {
+                SecretStore.Delete();
+                _settings.Password = "";
+            }
+            else if (SecretStore.Save(password))
+                _settings.Password = password;
+            else
+            {
+                _settings.Password = "";
+                StatusText.Text = "Hinweis: Passwort konnte nicht sicher gespeichert werden (kein Schlüsselbund verfügbar).";
+            }
         }
 
         private void ApplySettingsToUI()
@@ -153,11 +225,11 @@ namespace Tockpit
                 await _service.LoginAsync(school, server, user, pass);
                 _settings.School = school; _settings.Server = server;
                 _settings.Username = user;
-                _settings.Password = (RememberPasswordBox.IsChecked == true) ? pass : "";
                 SaveSettings();
                 ThemeManager.Apply(_settings.Theme);
                 _isLoggedIn = true;
                 StatusText.Text = $"Angemeldet: {user} ({_service.GetUserInfo()})";
+                RememberPassword(RememberPasswordBox.IsChecked == true ? pass : "");
                 LoginPanel.IsVisible = false;
                 TimetablePanel.IsVisible = true;
                 await LoadWeekAsync(_currentWeekStart);
@@ -1760,7 +1832,17 @@ namespace Tockpit
         public string School { get; set; } = "BULME";
         public string Server { get; set; } = "bulme.webuntis.com";
         public string Username { get; set; } = "";
+        // Das gemerkte Passwort liegt im Passwortspeicher des Betriebssystems (SecretStore),
+        // nicht in settings.json. Hier wird es nur zur Laufzeit gehalten.
+        [System.Text.Json.Serialization.JsonIgnore]
         public string Password { get; set; } = "";
+
+        // Nur zum Einlesen alter settings.json-Dateien mit Klartext-Passwort; wird beim Laden
+        // in den SecretStore übernommen und danach nicht mehr geschrieben (null = weggelassen).
+        [System.Text.Json.Serialization.JsonPropertyName("Password")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? LegacyPlainPassword { get; set; }
+
         public string DataPath { get; set; } = "";
         public string PhotoFolder { get; set; } = "";
         public string Theme { get; set; } = "Light";

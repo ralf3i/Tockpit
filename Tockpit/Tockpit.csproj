@@ -21,6 +21,8 @@
     <PackageReference Include="Avalonia.Diagnostics" Version="11.3.12" Condition="'$(Configuration)' == 'Debug'" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="EPPlus" Version="7.3.2" />
+    <!-- DPAPI für die verschlüsselte Passwort-Ablage unter Windows (siehe SecretStore.cs) -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
     <!-- Transitive Avalonia-Abhaengigkeiten mit bekannten Sicherheitsluecken auf gepatchte Versionen anheben -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />

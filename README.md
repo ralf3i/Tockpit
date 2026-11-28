@@ -54,7 +54,11 @@ Einstellungen und Caches liegen im Benutzerprofil:
 ## Datenschutz und Sicherheit
 
 - Tockpit verarbeitet personenbezogene Daten von Schülerinnen und Schülern (Namen, Fotos, Abgaben). Diese bleiben lokal auf dem eigenen Rechner. Bitte die Datenschutzvorgaben der eigenen Schule beachten.
-- Wird **„Passwort merken“** aktiviert, wird das Passwort **unverschlüsselt** in `settings.json` im oben genannten Ordner gespeichert. Auf gemeinsam genutzten Rechnern diese Option nicht verwenden.
+- Wird **„Passwort merken“** aktiviert, landet das Passwort im Passwortspeicher des Betriebssystems, nicht in `settings.json`:
+  - macOS: Schlüsselbund
+  - Windows: mit DPAPI an das Windows-Konto gebunden verschlüsselt (`password.bin` im Datenordner)
+  - Linux: Secret Service / GNOME-Schlüsselbund über `secret-tool` (falls nicht installiert, wird das Passwort nicht gespeichert)
+- Mit gemerktem Passwort meldet sich Tockpit beim Start automatisch an. Wer beim Start die **Umschalttaste** gedrückt hält, wird nicht automatisch angemeldet (macOS, Windows).
 - Bitte niemals `settings.json`, Caches, Fotos oder exportierte Listen in ein Repository einchecken.
 
 ## Lizenz
