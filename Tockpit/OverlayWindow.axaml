@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.OverlayWindow"
+        Title="Vergleich: Lehrer &amp; Klassen" Height="640" Width="720"
+        MinWidth="500" MinHeight="360"
+        Background="#F4F6FB"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#1E2A4A" Padding="20,14">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="&#x1F465;" FontSize="22" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <StackPanel>
+                    <TextBlock Text="Vergleich mit Lehrern &amp; Klassen" FontSize="18" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="Belegte Zeiten werden farbig hinter deinem Stundenplan angezeigt – weiß = alle frei"
+                               FontSize="12" Foreground="#AAC4FF" Margin="0,2,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="White" CornerRadius="10" Margin="0,0,4,0" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="ClassHeader" Text="Klassen" FontWeight="Bold" FontSize="14" Foreground="#1E2A4A" Margin="0,0,0,6"/>
+                    <TextBox x:Name="ClassSearch" Grid.Row="1" Classes="modern-textbox" Margin="0,0,0,6"
+                             TextChanged="Search_TextChanged" ToolTip.Tip="Suchen"/>
+                    <ListBox x:Name="ClassList" Grid.Row="2" BorderThickness="0"/>
+                </Grid>
+            </Border>
+            <Border Grid.Column="1" Background="White" CornerRadius="10" Margin="4,0,0,0" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="TeacherHeader" Text="Lehrer" FontWeight="Bold" FontSize="14" Foreground="#1E2A4A" Margin="0,0,0,6"/>
+                    <TextBox x:Name="TeacherSearch" Grid.Row="1" Classes="modern-textbox" Margin="0,0,0,6"
+                             TextChanged="Search_TextChanged" ToolTip.Tip="Suchen"/>
+                    <ListBox x:Name="TeacherList" Grid.Row="2" BorderThickness="0"/>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="8,0,8,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="SelectionLabel" Foreground="#3A4A6B" FontSize="12" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Margin="4,0,8,0"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="Alle abwählen" Classes="modern-button" Background="#6B7A99"
+                        Margin="0,0,8,0" Click="ClearBtn_Click"/>
+                <Button Content="Abbrechen" Classes="modern-button" Background="#6B7A99"
+                        Margin="0,0,8,0" IsCancel="True"/>
+                <Button Content="Übernehmen" Classes="modern-button" IsDefault="True" Click="OkBtn_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

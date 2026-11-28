@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.MessageDialogWindow"
+        Title="Tockpit"
+        Width="420" SizeToContent="Height" MaxWidth="560"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource SectionBg}">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+        <StackPanel Orientation="Horizontal" Grid.Row="0" Spacing="10" Margin="0,0,0,14">
+            <TextBlock x:Name="IconText" FontSize="24" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TitleText" FontSize="15" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TitleFg}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBlock x:Name="MessageText" Grid.Row="1" TextWrapping="Wrap"
+                   Foreground="{DynamicResource InputFg}" FontSize="13"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                    Spacing="8" Margin="0,18,0,0">
+            <Button x:Name="NoButton" Content="Nein" Padding="16,7" Click="NoButton_Click" IsVisible="False"/>
+            <Button x:Name="YesButton" Content="OK" Padding="16,7" Click="YesButton_Click"
+                    Background="{DynamicResource AccentBlue}" Foreground="White"/>
+        </StackPanel>
+    </Grid>
+</Window>

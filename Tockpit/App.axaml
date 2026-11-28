@@ -1,0 +1,63 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Tockpit.App"
+             RequestedThemeVariant="Light">
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+
+        <!-- Default-Werte für die von ThemeManager zur Laufzeit überschriebenen Brushes,
+             damit DynamicResource vor dem ersten ThemeManager.Apply-Aufruf nicht ins Leere greift. -->
+        <Style Selector="Window">
+            <Setter Property="Background" Value="#F4F6FB"/>
+        </Style>
+
+        <!-- Entspricht WPF "ModernButton": Classes="modern-button" statt StaticResource -->
+        <Style Selector="Button.modern-button">
+            <Setter Property="Background" Value="#4F8EF7"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.modern-button:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3A7AE4"/>
+        </Style>
+        <Style Selector="Button.modern-button:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2A6AD4"/>
+        </Style>
+
+        <!-- Entspricht WPF "NavButton" -->
+        <Style Selector="Button.nav-button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#4F8EF7"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="#4F8EF7"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.nav-button:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#EEF4FF"/>
+        </Style>
+
+        <!-- Entspricht WPF "ModernTextBox" / "ModernPasswordBox" (Avalonia hat kein eigenes PasswordBox,
+             TextBox mit PasswordChar übernimmt dessen Rolle - gleiche Klasse für beide) -->
+        <Style Selector="TextBox.modern-textbox">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="BorderBrush" Value="#D0D7E3"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="6"/>
+        </Style>
+        <Style Selector="TextBox.modern-textbox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="#4F8EF7"/>
+        </Style>
+    </Application.Styles>
+</Application>

@@ -1,0 +1,158 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.TimetableBrowserWindow"
+        Title="Stundenpläne" Height="760" Width="1100"
+        MinWidth="760" MinHeight="480"
+        Background="#F4F6FB"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#1E2A4A" Padding="20,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#x1F5D3;" FontSize="22" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Text="Stundenpläne" FontSize="20" FontWeight="Bold"
+                               Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock x:Name="SelectedClassLabel" Grid.Column="1"
+                           Text="Keine Klasse gewählt" Foreground="#AAC4FF" FontSize="12"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" MinWidth="150" MaxWidth="600"/>
+                <ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Klassen-Auswahl -->
+            <Border Grid.Column="0" Background="White" CornerRadius="10" Margin="0,0,8,0" Padding="12"
+                    BoxShadow="0 1 10 0 #14000000">
+                <DockPanel>
+                    <TextBlock Text="Klasse wählen" DockPanel.Dock="Top" FontSize="14" FontWeight="Bold"
+                               Foreground="#1E2A4A" Margin="0,0,0,8"/>
+                    <StackPanel x:Name="MyClassesPanel" DockPanel.Dock="Top" Margin="0,0,0,12" IsVisible="False">
+                        <TextBlock Text="Meine Klassen" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="#6B7A99" Margin="0,0,0,6"/>
+                        <WrapPanel x:Name="MyClassesWrap"/>
+                    </StackPanel>
+                    <TextBlock Text="Alle Klassen (Suche)" DockPanel.Dock="Top" FontSize="11" FontWeight="SemiBold"
+                               Foreground="#6B7A99" Margin="0,0,0,6"/>
+                    <TextBox x:Name="ClassSearchBox" DockPanel.Dock="Top" Classes="modern-textbox"
+                             Margin="0,0,0,8" TextChanged="ClassSearchBox_TextChanged"
+                             ToolTip.Tip="Klasse suchen..."/>
+                    <TextBlock x:Name="ClassLoadingText" DockPanel.Dock="Top" Text="Lade Klassen..." FontSize="11"
+                               Foreground="#6B7A99" Margin="0,0,0,6"/>
+                    <ListBox x:Name="ClassListBox" BorderThickness="0" Background="Transparent"
+                             SelectionChanged="ClassListBox_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Display}" FontSize="13" TextWrapping="Wrap"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          Background="Transparent" Cursor="SizeWestEast"/>
+
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Toolbar -->
+                <Border Grid.Row="0" Background="White" Padding="14,8" Margin="0,0,0,6" CornerRadius="10"
+                        BoxShadow="0 1 6 0 #0F000000">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Classes="nav-button" Width="34" Height="30" Click="PrevWeekBtn_Click">
+                                <Path Data="M 7,1 L 1,7 L 7,13" Stroke="#4F8EF7" StrokeThickness="2.3"
+                                      StrokeLineCap="Round" StrokeJoin="Round"/>
+                            </Button>
+                            <TextBlock x:Name="WeekLabel" FontSize="15" FontWeight="Bold" Foreground="#1E2A4A"
+                                       VerticalAlignment="Center" Margin="10,0,10,0"/>
+                            <Button Classes="nav-button" Width="34" Height="30" Click="NextWeekBtn_Click">
+                                <Path Data="M 1,1 L 7,7 L 1,13" Stroke="#4F8EF7" StrokeThickness="2.3"
+                                      StrokeLineCap="Round" StrokeJoin="Round"/>
+                            </Button>
+                            <Button Content="Heute" Classes="modern-button" Margin="14,0,0,0"
+                                    Height="30" FontSize="12" Padding="12,4" Click="TodayBtn_Click"/>
+                        </StackPanel>
+                        <Button x:Name="ExportCsvBtn" Grid.Column="2"
+                                Content="&#x1F4C4; CSV-Export..." Classes="modern-button"
+                                Height="30" FontSize="12" Padding="12,4" VerticalAlignment="Center"
+                                Click="ExportCsvBtn_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Farblegende + Prüfungsanzeige -->
+                <WrapPanel Grid.Row="1" Margin="4,0,0,8">
+                    <Border Width="13" Height="13" CornerRadius="3" Background="#4F8EF7" Margin="0,0,5,0"/>
+                    <TextBlock Text="Theorie" FontSize="11" Foreground="#3A4A6B" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                    <Border Width="13" Height="13" CornerRadius="3" Background="#00897B" Margin="0,0,5,0"/>
+                    <TextBlock Text="Werkstätte" FontSize="11" Foreground="#3A4A6B" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                    <Border Width="13" Height="13" CornerRadius="3" Background="#E67E22" Margin="0,0,5,0"/>
+                    <TextBlock Text="Vertretung/Änderung" FontSize="11" Foreground="#3A4A6B" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                    <Border Width="13" Height="13" CornerRadius="3" Background="#C0392B" Margin="0,0,5,0"/>
+                    <TextBlock Text="Entfall" FontSize="11" Foreground="#3A4A6B" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="14" Background="#D5DBE8" Margin="14,0,14,0"/>
+                    <CheckBox x:Name="ShowExamsCheck" Content="&#x1F4DD; Prüfungen" FontSize="11" Foreground="#3A4A6B"
+                              VerticalAlignment="Center" Margin="0,0,10,0" IsCheckedChanged="ShowExamsCheck_Changed"/>
+                    <RadioButton x:Name="ExamMineBtn" Content="Nur meine" GroupName="TtExamScope" IsChecked="True" IsEnabled="False"
+                                 FontSize="11" Foreground="#3A4A6B" VerticalAlignment="Center" Margin="0,0,10,0"
+                                 IsCheckedChanged="ExamScope_Changed"/>
+                    <RadioButton x:Name="ExamAllBtn" Content="Alle (auch anderer Lehrer)" GroupName="TtExamScope" IsEnabled="False"
+                                 FontSize="11" Foreground="#3A4A6B" VerticalAlignment="Center"
+                                 IsCheckedChanged="ExamScope_Changed"/>
+                </WrapPanel>
+
+                <!-- Stundenplan-Raster -->
+                <Border Grid.Row="2" Background="White" CornerRadius="10" BoxShadow="0 1 10 0 #14000000">
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                            <Grid x:Name="TimetableGrid"/>
+                        </ScrollViewer>
+                        <TextBlock x:Name="NoClassHint" Text="Links eine Klasse auswählen, um deren Stundenplan zu sehen."
+                                   FontSize="14" Foreground="#6B7A99" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsVisible="True"/>
+                        <TextBlock x:Name="NoDataText" Text="Keine Daten für diese Woche."
+                                   FontSize="14" Foreground="#6B7A99" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsVisible="False"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Loading overlay -->
+        <Border x:Name="LoadingOverlay" Grid.Row="0" Grid.RowSpan="2"
+                Background="#B0FFFFFF" IsVisible="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="&#x23F3;" FontSize="44" HorizontalAlignment="Center"/>
+                <TextBlock Text="Lade Stundenplan..." FontSize="16" Foreground="#1E2A4A"
+                           FontWeight="SemiBold" HorizontalAlignment="Center"
+                           Margin="0,12,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,238 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Tockpit"
+        x:Class="Tockpit.MoodleWindow"
+        Title="Moodle – Abgaben &amp; Tests" Height="700" Width="1000"
+        MinHeight="500" MinWidth="700"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBg}">
+    <Window.Resources>
+        <local:StatusColorConverter x:Key="StatusColorConverter"/>
+        <local:PresentColorConverter x:Key="PresentColorConverter"/>
+    </Window.Resources>
+    <Window.Styles>
+        <Style Selector="TextBlock.m-label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource LabelFg}"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style Selector="TextBlock.m-hint">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{DynamicResource HintFg}"/>
+            <Setter Property="Margin" Value="0,2,0,8"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Button.m-btn">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#2E7D32"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Titel -->
+        <TextBlock Grid.Row="0" Text="Moodle – Abgaben &amp; Tests" FontSize="20" FontWeight="Bold"
+                   Foreground="{DynamicResource TitleFg}" Margin="0,0,0,12"/>
+
+        <!-- Kurs-Auswahl: gilt gemeinsam für die Aufgaben- und die Test-Gruppe darunter -->
+        <Border Grid.Row="1" Background="{DynamicResource SectionBg}" CornerRadius="8"
+                Padding="14,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Classes="m-label" Text="Kurs"/>
+                <ComboBox x:Name="CourseCombo" Height="32" FontSize="12"
+                          Background="{DynamicResource InputBg}"
+                          Foreground="{DynamicResource InputFg}"
+                          SelectionChanged="CourseCombo_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding FullName}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+        </Border>
+
+        <!-- Gruppe "Aufgaben": alles, was zu Aufgaben/Abgaben gehört, in einer Box mit eigener Akzentfarbe -->
+        <Border Grid.Row="2" Background="{DynamicResource SectionBg}" CornerRadius="8"
+                BorderBrush="#1565C0" BorderThickness="0,0,0,3"
+                Padding="14,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="📋 Aufgaben (Abgaben)" FontSize="13" FontWeight="Bold"
+                           Foreground="#1565C0" Margin="0,0,0,10"/>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Classes="m-label" Text="Aufgabe"/>
+                        <ComboBox x:Name="AssignCombo" Height="32" FontSize="12"
+                                  Background="{DynamicResource InputBg}"
+                                  Foreground="{DynamicResource InputFg}"
+                                  SelectionChanged="AssignCombo_SelectionChanged">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <Button Grid.Column="2" x:Name="LoadBtn" Content="Laden" Classes="m-btn"
+                            Width="80" VerticalAlignment="Bottom" Click="LoadBtn_Click"/>
+                    <Button Grid.Column="4" x:Name="OpenMoodleBtn" Content="🔗 Aufgabe öffnen"
+                            Classes="m-btn" Background="#1565C0"
+                            VerticalAlignment="Bottom" Click="OpenMoodleBtn_Click"
+                            IsEnabled="False"/>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="DueDateLabel" Foreground="{DynamicResource LabelFg}"
+                                   FontSize="12" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                        <TextBlock x:Name="StatsLabel" Foreground="{DynamicResource LabelFg}"
+                                   FontSize="12" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="ExportAllBtn" Content="📊 Alle Aufgaben → Excel"
+                                Classes="m-btn" Background="#4A148C"
+                                Margin="0,0,8,0" Click="ExportAllBtn_Click" IsEnabled="False"
+                                ToolTip.Tip="Alle Aufgaben dieses Kurses auf einmal ins Excel schreiben"/>
+                        <Button x:Name="ExportExcelBtn" Content="📊 Diese Aufgabe → Excel"
+                                Classes="m-btn" Background="#5D4037"
+                                Margin="0,0,8,0" Click="ExportExcelBtn_Click" IsEnabled="False"/>
+                        <Button x:Name="DownloadSubmissionsBtn" Content="⬇ Abgaben als ZIP"
+                                Classes="m-btn" Background="#00695C"
+                                Margin="0,0,8,0" Click="DownloadSubmissionsBtn_Click" IsEnabled="False"
+                                ToolTip.Tip="Alle Abgabedateien dieser Aufgabe herunterladen und in eine ZIP-Datei packen"/>
+                        <Button x:Name="RefreshBtn" Content="↻ Aktualisieren"
+                                Classes="m-btn" Background="#37474F"
+                                Click="RefreshBtn_Click" IsEnabled="False"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Gruppe "Test (Quiz)": komplett unabhängig von der Aufgaben-Gruppe oben, eigene Akzentfarbe -->
+        <Border Grid.Row="3" Background="{DynamicResource SectionBg}" CornerRadius="8"
+                BorderBrush="#00695C" BorderThickness="0,0,0,3"
+                Padding="14,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="📝 Test (Quiz)" FontSize="13" FontWeight="Bold"
+                           Foreground="#00695C" Margin="0,0,0,10"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Classes="m-label" Text="Test"/>
+                        <ComboBox x:Name="QuizCombo" Height="32" FontSize="12"
+                                  Background="{DynamicResource InputBg}"
+                                  Foreground="{DynamicResource InputFg}"
+                                  SelectionChanged="QuizCombo_SelectionChanged">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <Button Grid.Column="2" x:Name="DownloadQuizAnswersBtn" Content="⬇ Testantworten"
+                            Classes="m-btn" Background="#00695C"
+                            VerticalAlignment="Bottom" Click="DownloadQuizAnswersBtn_Click" IsEnabled="False"
+                            ToolTip.Tip="Alle Schülerantworten dieses Tests gesammelt speichern (JSON oder TXT, im Speichern-Dialog wählbar)"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Tabelle: gehört zur Aufgaben-Gruppe (Test hat keine eigene Tabelle) — deshalb dieselbe Akzentfarbe -->
+        <Border Grid.Row="4" Background="{DynamicResource SectionBg}" CornerRadius="8"
+                Padding="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="📋 Abgaben-Übersicht (gewählte Aufgabe)" FontSize="12"
+                           FontWeight="SemiBold" Foreground="#1565C0" Margin="14,10,14,6"/>
+                <Grid Grid.Row="1">
+                <DataGrid x:Name="SubmissionGrid"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          RowBackground="{DynamicResource InputBg}"
+                          Foreground="{DynamicResource InputFg}"
+                          BorderThickness="0"
+                          FontSize="12"
+                          ColumnHeaderHeight="34"
+                          CanUserReorderColumns="False"
+                          CanUserResizeColumns="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Width="*"
+                            Binding="{Binding User.FullName}"/>
+                        <DataGridTemplateColumn Header="Status" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StatusLabel}" Padding="10,0"
+                                               VerticalAlignment="Center" FontWeight="SemiBold"
+                                               Foreground="{Binding Status, Converter={StaticResource StatusColorConverter}}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Abgabezeitpunkt" Width="160"
+                            Binding="{Binding SubmittedAtStr}" FontFamily="Consolas"/>
+                        <DataGridTextColumn Header="Punkte" Width="80"
+                            Binding="{Binding GradeStr}"/>
+                        <DataGridTemplateColumn Header="Anwesend" Width="80">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding IsPresentStr}" Padding="10,0"
+                                               VerticalAlignment="Center" HorizontalAlignment="Center" FontWeight="SemiBold"
+                                               Foreground="{Binding IsPresent, Converter={StaticResource PresentColorConverter}}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <!-- Loading Overlay -->
+                <Border x:Name="LoadingOverlay" Background="#88000000" CornerRadius="8"
+                        IsVisible="False">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="Lade Daten …" Foreground="White" FontSize="16"
+                                   FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Status-Zeile -->
+        <TextBlock Grid.Row="5" x:Name="StatusLabel" Text=""
+                   Foreground="{DynamicResource HintFg}" FontSize="11"
+                   Margin="0,8,0,0" TextWrapping="Wrap"/>
+    </Grid>
+</Window>

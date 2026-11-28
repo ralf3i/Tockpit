@@ -1,0 +1,116 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.SeatingWindow"
+        Title="Sitzplan" Height="820" Width="1180"
+        Background="{DynamicResource SW_WindowBg}"
+        WindowStartupLocation="CenterScreen"
+        Closing="Window_Closing">
+    <Window.Styles>
+        <!-- Entspricht WPF "TB": Classes="tb" statt StaticResource. Hover/Disabled-Opacity
+             via Pseudoclass-Selektoren statt ControlTemplate.Triggers. -->
+        <Style Selector="Button.tb">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.tb:pointerover">
+            <Setter Property="Opacity" Value="0.80"/>
+        </Style>
+        <Style Selector="Button.tb:disabled">
+            <Setter Property="Opacity" Value="0.40"/>
+        </Style>
+    </Window.Styles>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="50"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <Border Grid.Row="0" Background="{DynamicResource SW_ToolbarBg}" Padding="10,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="7*"/>
+                    <RowDefinition Height="43*"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Grid.ColumnSpan="2" Margin="0,9,450,0" Grid.Row="1">
+                    <TextBlock x:Name="TitleLabel" Foreground="White"   FontSize="14" FontWeight="Bold" FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="DateLabel"  Foreground="#90CAF9" FontSize="12" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    <TextBlock x:Name="StatusLabel" Foreground="#FFB74D" FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,0,0" Grid.Row="1">
+                    <Button x:Name="ResetBtn"    Content="↺ Alle Bewertungen Reset"    Classes="tb" Background="#5C4A1E" Click="ResetBtn_Click"/>
+                    <Button x:Name="SaveXlsxBtn" Content="📊 Excel speichern" Classes="tb" Background="#2E7D32" Margin="15,0,5,0" Click="SaveXlsxBtn_Click"/>
+                    <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="0,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"/>
+                    <!-- Zoom-Steuerung -->
+                    <Rectangle Width="1" Fill="#666" Margin="8,4,8,4" VerticalAlignment="Stretch"/>
+                    <Button x:Name="ZoomOutBtn" Content="🔍−" Classes="tb" Background="#37474F"
+                            Margin="0,0,2,0" Padding="8,3" Click="ZoomOutBtn_Click" ToolTip.Tip="Verkleinern (−10%)"/>
+                    <TextBlock x:Name="ZoomLabel" Text="100 %" Foreground="White"
+                               FontSize="12" FontFamily="Segoe UI" VerticalAlignment="Center"
+                               Margin="2,0" MinWidth="44" TextAlignment="Center"/>
+                    <Button x:Name="ZoomInBtn"  Content="🔍+" Classes="tb" Background="#37474F"
+                            Margin="2,0,8,0" Padding="8,3" Click="ZoomInBtn_Click"  ToolTip.Tip="Vergrößern (+10%)"/>
+                    <Button x:Name="ZoomResetBtn" Content="↺100%" Classes="tb" Background="#455A64"
+                            Margin="0,0,10,0" Padding="8,3" Click="ZoomResetBtn_Click" ToolTip.Tip="Zoom auf 100% zurücksetzen"/>
+                    <Button x:Name="CloseBtn"    Content="✕"                           Classes="tb" Background="#555"    Click="CloseBtn_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Hidden photo folder box for code compatibility -->
+        <Border Grid.Row="1" IsVisible="False">
+            <TextBox x:Name="PhotoFolderBox"/>
+        </Border>
+
+        <!-- Excel path bar -->
+        <Border Grid.Row="2" Background="{DynamicResource SW_ExcelBarBg}" Padding="10,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="📊 Excel:" Foreground="{DynamicResource SW_LabelFg}"
+                           FontSize="11" FontFamily="Segoe UI"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="ExcelPathBox" Grid.Column="1"
+                         FontSize="11" FontFamily="Consolas"
+                         Background="{DynamicResource SW_ExcelInputBg}"
+                         Foreground="{DynamicResource SW_ExcelInputFg}"
+                         BorderBrush="{DynamicResource SW_ExcelBorder}"
+                         BorderThickness="1" Padding="5,3" VerticalAlignment="Center"
+                         ToolTip.Tip="Pfad zur Excel-Datei – direkt eingeben oder über die Buttons wählen"/>
+                <Button x:Name="BrowseFolderBtn" Grid.Column="2" Content="📁 Ordner"
+                        Classes="tb" Background="#37474F"
+                        Margin="5,0,3,0" Padding="10,3" Click="BrowseFolderBtn_Click"
+                        ToolTip.Tip="Ordner wählen – Dateiname wird automatisch gesetzt"/>
+                <Button x:Name="BrowseExcelBtn" Grid.Column="3" Content="📄 Datei"
+                        Classes="tb" Background="#2E75B6"
+                        Margin="0,0,0,0" Padding="10,3" Click="BrowseExcelBtn_Click"
+                        ToolTip.Tip="Bestehende oder neue Excel-Datei direkt wählen"/>
+            </Grid>
+        </Border>
+
+        <!-- Canvas -->
+        <ScrollViewer Grid.Row="3"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto">
+            <LayoutTransformControl x:Name="ZoomHost">
+                <Canvas x:Name="SeatingCanvas" Width="1600" Height="1800"
+                        Background="{DynamicResource SW_CanvasBg}"/>
+            </LayoutTransformControl>
+        </ScrollViewer>
+    </Grid>
+</Window>

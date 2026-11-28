@@ -1,0 +1,202 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.ExamCalendarWindow"
+        Title="Prüfungskalender" Height="760" Width="1040"
+        MinWidth="720" MinHeight="480"
+        Background="#F4F6FB"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#1E2A4A" Padding="20,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#x1F4DD;" FontSize="22" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Text="Prüfungskalender" FontSize="20" FontWeight="Bold"
+                               Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock x:Name="ExamCountLabel" Grid.Column="1"
+                           Text="" Foreground="#AAC4FF" FontSize="12"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Klassen-Auswahl -->
+            <Border Grid.Column="0" Background="White" CornerRadius="10" Margin="0,0,8,0" Padding="12"
+                    BoxShadow="0 1 10 0 #14000000">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Klassen" FontSize="14" FontWeight="Bold"
+                                   Foreground="#1E2A4A" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="SelectAllBtn" Content="Alle" Classes="modern-button"
+                                    Height="22" FontSize="11" Padding="8,0" Margin="0,0,4,0"
+                                    ToolTip.Tip="Alle Klassen anhaken" Click="SelectAllBtn_Click"/>
+                            <Button x:Name="SelectNoneBtn" Content="Keine" Classes="modern-button"
+                                    Height="22" FontSize="11" Padding="8,0" Background="#8A94A8"
+                                    ToolTip.Tip="Alle Haken entfernen" Click="SelectNoneBtn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="ClassHint" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="10.5"
+                               Foreground="#6B7A99" Margin="0,8,0,0"/>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="#E3E7EF" BorderThickness="0,1,0,0"
+                            Margin="0,8,0,0" Padding="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Prüfungen" FontSize="14" FontWeight="Bold"
+                                       Foreground="#1E2A4A" Margin="0,0,0,6"/>
+                            <RadioButton x:Name="MineBtn" Content="Nur meine" IsChecked="True" GroupName="Scope"
+                                         FontSize="13" Foreground="#1E2A4A" Margin="0,3,0,3"
+                                         IsCheckedChanged="FilterChanged"/>
+                            <RadioButton x:Name="AllTeachersBtn" GroupName="Scope"
+                                         FontSize="13" Foreground="#1E2A4A" Margin="0,3,0,3"
+                                         IsCheckedChanged="FilterChanged">
+                                <TextBlock Text="Alle (auch anderer Lehrer)" TextWrapping="Wrap"/>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="ClassList">
+                            <TextBlock x:Name="ClassLoadingText" Text="Lade Klassen..." FontSize="11"
+                                       Foreground="#6B7A99"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Toolbar -->
+                <Border Grid.Row="0" Background="White" Padding="14,8" Margin="0,0,0,8" CornerRadius="10"
+                        BoxShadow="0 1 6 0 #0F000000">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <WrapPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
+                                <Button x:Name="MonthViewBtn" Content="&#x1F4C5; Monat" Classes="modern-button"
+                                        Height="30" FontSize="12" Padding="12,4" Margin="0,0,4,0"
+                                        Click="ViewBtn_Click"/>
+                                <Button x:Name="ListViewBtn" Content="&#x1F4CB; Liste" Classes="modern-button"
+                                        Height="30" FontSize="12" Padding="12,4"
+                                        Click="ViewBtn_Click"/>
+                            </StackPanel>
+                        </WrapPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="ExportCsvBtn" Content="&#x1F4C4; CSV-Export..."
+                                    Classes="modern-button" Background="#4F8EF7"
+                                    Height="30" FontSize="12" Padding="12,4" Margin="0,0,8,0"
+                                    Click="ExportCsvBtn_Click"/>
+                            <Button x:Name="RefreshBtn"
+                                    Content="&#x21BB; Aktualisieren"
+                                    Classes="modern-button"
+                                    Height="30" FontSize="12" Padding="12,4"
+                                    Click="RefreshBtn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Listenansicht -->
+                <Border x:Name="ListPanel" Grid.Row="1" Background="White" CornerRadius="10" IsVisible="False"
+                        BoxShadow="0 1 10 0 #14000000">
+                    <Grid>
+                        <ScrollViewer x:Name="ExamScroller" VerticalScrollBarVisibility="Visible"
+                                      ScrollChanged="ExamScroller_ScrollChanged"
+                                      PointerWheelChanged="ExamScroller_PointerWheelChanged">
+                            <StackPanel x:Name="ExamList" Margin="14,10,14,10"/>
+                        </ScrollViewer>
+                        <StackPanel x:Name="NoExamsPanel" VerticalAlignment="Center"
+                                    HorizontalAlignment="Center" IsVisible="False">
+                            <TextBlock Text="&#x1F4CB;" FontSize="44" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="NoExamsText" Text="Keine Prüfungen gefunden"
+                                       FontSize="14" Foreground="#6B7A99" TextAlignment="Center"
+                                       HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Monatsansicht -->
+                <Border x:Name="MonthPanel" Grid.Row="1" Background="White" CornerRadius="10" Padding="12"
+                        BoxShadow="0 1 10 0 #14000000">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="PrevMonthBtn" Content="&#x25C0;" Classes="modern-button"
+                                    Height="30" Width="40" Click="PrevMonthBtn_Click"/>
+                            <TextBlock x:Name="MonthLabel" Grid.Column="1" FontSize="18" FontWeight="Bold"
+                                       Foreground="#1E2A4A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Button x:Name="NextMonthBtn" Grid.Column="2" Content="&#x25B6;" Classes="modern-button"
+                                    Height="30" Width="40" Click="NextMonthBtn_Click"/>
+                        </Grid>
+
+                        <Grid x:Name="WeekdayHeader" Grid.Row="1" Margin="0,0,18,4"/>
+                        <!-- Monate untereinander, werden beim Scrollen nach Bedarf angehängt -->
+                        <ScrollViewer x:Name="MonthScroller" Grid.Row="2" VerticalScrollBarVisibility="Visible"
+                                      ScrollChanged="MonthScroller_ScrollChanged"
+                                      PointerWheelChanged="MonthScroller_PointerWheelChanged">
+                            <StackPanel x:Name="MonthsStack"/>
+                        </ScrollViewer>
+
+                        <!-- Legende -->
+                        <WrapPanel Grid.Row="3" Margin="0,10,0,0">
+                            <Border Width="14" Height="14" CornerRadius="3" Background="#D5F5E3" BorderBrush="#27AE60" BorderThickness="1" Margin="0,0,5,0"/>
+                            <TextBlock Text="keine Prüfung" FontSize="11" Foreground="#3A4A6B" Margin="0,0,16,0"/>
+                            <Border Width="14" Height="14" CornerRadius="3" Background="#C8CCD4" Margin="0,0,5,0"/>
+                            <TextBlock FontSize="11" Foreground="#3A4A6B" Margin="0,0,16,0">Prüfung (<Run Text="fett/rot = meine" FontWeight="Bold" Foreground="#8B0000"/>)</TextBlock>
+                            <Border Width="14" Height="14" CornerRadius="3" Background="#F0F1F4" BorderBrush="#DADDE3" BorderThickness="1" Margin="0,0,5,0"/>
+                            <TextBlock Text="Ferien / Feiertag / vergangen" FontSize="11" Foreground="#3A4A6B" Margin="0,0,16,0"/>
+                            <Border Width="14" Height="14" CornerRadius="3" Background="#FFEDD5" BorderBrush="#E67E22" BorderThickness="2" Margin="0,0,5,0"/>
+                            <TextBlock Text="heute" FontSize="11" Foreground="#3A4A6B"/>
+                        </WrapPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Loading overlay -->
+        <Border x:Name="LoadingOverlay" Grid.Row="0" Grid.RowSpan="2"
+                Background="#B0FFFFFF" IsVisible="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="&#x23F3;" FontSize="44" HorizontalAlignment="Center"/>
+                <TextBlock Text="Lade Prüfungen..." FontSize="16" Foreground="#1E2A4A"
+                           FontWeight="SemiBold" HorizontalAlignment="Center"
+                           Margin="0,12,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

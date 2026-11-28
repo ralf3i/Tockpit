@@ -1,0 +1,221 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.MainWindow"
+        Title="Tockpit"
+        Height="820" Width="1200" MinHeight="600" MinWidth="900"
+        Background="#F4F6FB" WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#1E2A4A" Padding="20,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#x1F4C5;" FontSize="22" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Text="WebUntis Stundenplan" FontSize="20" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusText" Text="" Foreground="#AAC4FF" FontSize="12" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button x:Name="ExamCalendarBtn" Content="&#x1F4DD; Prüfungskalender" Classes="modern-button"
+                            Background="#8B4A1A" Margin="0,0,8,0" Click="ExamCalendarBtn_Click"/>
+                    <Button x:Name="TimetableBrowserBtn" Content="&#x1F5D3; Stundenpläne" Classes="modern-button"
+                            Background="#00695C" Margin="0,0,8,0" Click="TimetableBrowserBtn_Click"/>
+                    <Button x:Name="YearExportBtn" Content="&#x1F4E5; Jahresexport" Classes="modern-button"
+                            Background="#1B5E20" Margin="0,0,8,0" Click="YearExportBtn_Click"/>
+                    <Button x:Name="MoodleBtn" Content="&#x1F4E6; Moodle Abgaben" Classes="modern-button"
+                            Background="#4A148C" Margin="0,0,8,0" Click="MoodleBtn_Click"/>
+                    <Button x:Name="StudentListsBtn" Content="&#x1F4E7; Schülerlisten" Classes="modern-button"
+                            Background="#B71C1C" Click="StudentListsBtn_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1">
+            <Border x:Name="LoginPanel" Background="White" CornerRadius="12"
+                    Margin="80,40" Padding="40,35"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Width="420"
+                    BoxShadow="0 2 20 0 #1F000000">
+                <StackPanel>
+                    <TextBlock Text="Anmelden" FontSize="22" FontWeight="Bold" Foreground="#1E2A4A" Margin="0,0,0,6"/>
+                    <TextBlock Text="Verbinde dich mit deinem WebUntis-Konto" FontSize="13" Foreground="#6B7A99" Margin="0,0,0,24"/>
+                    <TextBlock Text="Schule" FontWeight="SemiBold" Foreground="#3A4A6B" Margin="0,0,0,5"/>
+                    <TextBox x:Name="SchoolBox" Classes="modern-textbox" Margin="0,0,0,14"/>
+                    <TextBlock Text="Server" FontWeight="SemiBold" Foreground="#3A4A6B" Margin="0,0,0,5"/>
+                    <TextBox x:Name="ServerBox" Classes="modern-textbox" Margin="0,0,0,4" Text="bulme.webuntis.com"/>
+                    <TextBlock Text="Den Server findest du in der WebUntis-URL deiner Schule" FontSize="11" Foreground="#9BA8C0" Margin="0,0,0,14"/>
+                    <TextBlock Text="Benutzername" FontWeight="SemiBold" Foreground="#3A4A6B" Margin="0,0,0,5"/>
+                    <TextBox x:Name="UsernameBox" Classes="modern-textbox" Margin="0,0,0,14"/>
+                    <TextBlock Text="Passwort" FontWeight="SemiBold" Foreground="#3A4A6B" Margin="0,0,0,5"/>
+                    <TextBox x:Name="PasswordBox" Classes="modern-textbox" PasswordChar="●" Margin="0,0,0,8" KeyDown="PasswordBox_KeyDown"/>
+                    <CheckBox x:Name="RememberPasswordBox" Content="Passwort merken"
+                              Foreground="#6B7A99" FontSize="12" Margin="2,0,0,18"/>
+                    <Button x:Name="LoginBtn" Content="Anmelden" Classes="modern-button" Height="40" FontSize="14" Click="LoginBtn_Click" HorizontalContentAlignment="Center"/>
+                    <TextBlock x:Name="LoginError" Text="" Foreground="#E74C3C" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+            <Grid x:Name="TimetablePanel" IsVisible="False">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="0"/>
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Vertical">
+                        <Border Background="White" CornerRadius="10" Padding="16,12" Margin="0,0,0,6" BoxShadow="0 1 10 0 #14000000">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Classes="nav-button" Width="40" Height="36" Click="PrevWeek_Click">
+                                    <Path Data="M 7,1 L 1,7 L 7,13" Stroke="#4F8EF7" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/>
+                                </Button>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="WeekLabel" FontSize="16" FontWeight="Bold" Foreground="#1E2A4A" VerticalAlignment="Center"/>
+                                    <Button Content="Heute" Classes="modern-button" Margin="16,0,0,0" Height="30" FontSize="12" Padding="12,4" Click="TodayBtn_Click"/>
+                                    <Button x:Name="OverlayBtn" Content="&#x1F465; Vergleich" Classes="modern-button" Margin="8,0,0,0" Height="30" FontSize="12" Padding="12,4"
+                                            Background="#C77700" Click="OverlayBtn_Click"
+                                            ToolTip.Tip="Lehrer/Klassen auswählen, deren belegte Zeiten hinter deinem Stundenplan angezeigt werden"/>
+                                    <TextBlock x:Name="OverlayLegend" FontSize="11" Foreground="#C77700" VerticalAlignment="Center"
+                                               Margin="10,0,0,0" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" Classes="nav-button" Width="40" Height="36" Click="NextWeek_Click">
+                                    <Path Data="M 1,1 L 7,7 L 1,13" Stroke="#4F8EF7" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <Border Background="White" CornerRadius="8" Padding="12,8" Margin="0,0,0,4" BoxShadow="0 1 6 0 #0F000000">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Foto-Ordner:" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="#3A4A6B" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBox x:Name="MainPhotoFolderBox" Grid.Column="1" LostFocus="MainPhotoFolderBox_LostFocus"
+                                         Classes="modern-textbox" IsReadOnly="True"
+                                         FontSize="12" Height="30" Padding="8,4" Background="#F8F9FB"
+                                         ToolTip.Tip="Foto-Ordner -- in Einstellungen aendern"/>
+                                <Button x:Name="MainBrowseFolderBtn" Grid.Column="2" Content="Einstellungen"
+                                        Classes="modern-button" Height="30"
+                                        Margin="6,0,0,0" FontSize="12" Padding="10,0"
+                                        Click="MainBrowseFolderBtn_Click"/>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                    <Border Grid.Row="1" Background="White" CornerRadius="10" BoxShadow="0 1 10 0 #14000000">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <Grid x:Name="TimetableGrid"/>
+                            </ScrollViewer>
+                            <TextBlock x:Name="NoDataText" Text="Keine Daten"
+                                       FontSize="18" FontWeight="SemiBold" Foreground="#8A96AD"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       IsVisible="False" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <Border x:Name="SidePanel" Grid.Column="1" Background="White"
+                        Margin="0,12,12,12" CornerRadius="12" IsVisible="False" BoxShadow="0 2 14 0 #1A000000">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="#1E2A4A" CornerRadius="12,12,0,0" Padding="16,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock x:Name="SidePanelSubject" Text="" FontSize="15" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="SidePanelMeta"    Text="" FontSize="11" Foreground="#AAC4FF" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="X" Background="Transparent" BorderThickness="0"
+                                        Foreground="#AAC4FF" FontSize="16" Cursor="Hand" VerticalAlignment="Top"
+                                        Click="ClosePanel_Click"/>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Row="1" Margin="12,10,12,6">
+                            <TextBlock x:Name="StudentCountLabel" Text="" FontSize="12" Foreground="#6B7A99" Margin="0,0,0,8"/>
+                            <TextBox x:Name="SearchBox" Classes="modern-textbox"
+                                     TextChanged="SearchBox_TextChanged"/>
+                        </StackPanel>
+                        <Grid Grid.Row="2">
+                            <StackPanel x:Name="StudentLoadingPanel" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <TextBlock Text="&#x23F3;" FontSize="32" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Lade Schuelerliste..." FontSize="13" Foreground="#6B7A99"
+                                           HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                            </StackPanel>
+                            <StackPanel x:Name="NoStudentsPanel" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                        IsVisible="False">
+                                <TextBlock Text="&#x1F465;" FontSize="32" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Keine Schueler gefunden" FontSize="13" Foreground="#6B7A99"
+                                           HorizontalAlignment="Center" Margin="0,8,0,0"
+                                           TextWrapping="Wrap" MaxWidth="200" TextAlignment="Center"/>
+                            </StackPanel>
+                            <ScrollViewer x:Name="StudentScroller" VerticalScrollBarVisibility="Auto"
+                                          IsVisible="False" Margin="0,0,0,4">
+                                <ItemsControl x:Name="StudentList" Margin="10,4,10,4">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,3,0,3" CornerRadius="8" Background="#F7F9FD"
+                                                    BorderBrush="#E8EDF5" BorderThickness="1" Padding="10,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="48"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="40" Height="40" CornerRadius="20"
+                                                            Background="#DDE6F7" VerticalAlignment="Center"
+                                                            ClipToBounds="True">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding Initials}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       FontWeight="Bold" FontSize="14" Foreground="#4F8EF7"/>
+                                                            <Image Source="{Binding Photo}" Stretch="UniformToFill"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                        <TextBlock Text="{Binding FullName}" FontWeight="SemiBold"
+                                                                   FontSize="13" Foreground="#1E2A4A" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Key}" FontSize="11" Foreground="#9BA8C0"
+                                                                   Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                        <Button x:Name="DebugBtn" Grid.Row="3"
+                                Content="API-Diagnose" IsVisible="False"
+                                Classes="modern-button"
+                                Background="#6B7A99" Margin="12,4,12,12" Height="32" FontSize="12"
+                                Click="DebugBtn_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+            <Border x:Name="LoadingOverlay" IsVisible="False" Background="#80FFFFFF">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="&#x23F3;" FontSize="40" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Lade Stundenplan..." FontSize="16" Foreground="#1E2A4A"
+                               FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+
+namespace Tockpit;
+
+/// <summary>
+/// Zentrale Ersatz-APIs fuer WPF's MessageBox/OpenFileDialog/SaveFileDialog/OpenFolderDialog,
+/// die es unter Avalonia nicht gibt (dort ist alles async ueber IStorageProvider/eigene Fenster).
+/// Jede neue Datei-/Ordnerauswahl oder Hinweis-Box sollte hierueber laufen statt eigenen Code zu bauen.
+/// </summary>
+public static class DialogHelper
+{
+    public static Task ShowMessageAsync(Window owner, string text, string title = "Hinweis", DialogIcon icon = DialogIcon.Info)
+        => MessageDialogWindow.ShowMessageAsync(owner, text, title, icon);
+
+    public static Task ShowErrorAsync(Window owner, string text, string title = "Fehler")
+        => MessageDialogWindow.ShowMessageAsync(owner, text, title, DialogIcon.Error);
+
+    public static Task<bool> ShowConfirmAsync(Window owner, string text, string title = "Bestätigen", DialogIcon icon = DialogIcon.Question)
+        => MessageDialogWindow.ShowYesNoAsync(owner, text, title, icon);
+
+    public static Task<bool> ShowOkCancelAsync(Window owner, string text, string title, DialogIcon icon = DialogIcon.Warning)
+        => MessageDialogWindow.ShowTwoButtonAsync(owner, text, title, icon, "OK", "Abbrechen");
+
+    /// <param name="filters">Je Eintrag: Anzeigename + Dateiendungen ohne Punkt, z.B. ("Excel-Dateien", "xlsx")</param>
+    public static async Task<string?> PickOpenFileAsync(Window owner, string title, params (string Name, string[] Patterns)[] filters)
+    {
+        var result = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = BuildFilters(filters),
+        });
+        return result.Count > 0 ? result[0].TryGetLocalPath() : null;
+    }
+
+    public static async Task<string?> PickSaveFileAsync(Window owner, string title, string? suggestedFileName, params (string Name, string[] Patterns)[] filters)
+    {
+        var result = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedFileName,
+            FileTypeChoices = BuildFilters(filters),
+        });
+        return result?.TryGetLocalPath();
+    }
+
+    public static async Task<string?> PickFolderAsync(Window owner, string title, string? startLocation = null)
+    {
+        IStorageFolder? start = null;
+        if (!string.IsNullOrEmpty(startLocation) && Directory.Exists(startLocation))
+            start = await owner.StorageProvider.TryGetFolderFromPathAsync(startLocation);
+
+        var result = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            SuggestedStartLocation = start,
+        });
+        return result.Count > 0 ? result[0].TryGetLocalPath() : null;
+    }
+
+    private static List<FilePickerFileType> BuildFilters((string Name, string[] Patterns)[] filters)
+    {
+        var list = new List<FilePickerFileType>();
+        foreach (var (name, patterns) in filters)
+            list.Add(new FilePickerFileType(name) { Patterns = patterns.Select(p => $"*.{p}").ToList() });
+        return list;
+    }
+
+    /// <summary>Oeffnet eine Datei oder einen Ordner mit dem OS-Standardprogramm (Explorer/Finder/xdg-open).</summary>
+    public static void OpenPath(string path)
+    {
+        try
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                Process.Start("open", $"\"{path}\"");
+            else
+                Process.Start("xdg-open", $"\"{path}\"");
+        }
+        catch
+        {
+            // Oeffnen ist best-effort (kein Standardprogramm o.ae.) - Datei/Ordner wurde trotzdem erzeugt.
+        }
+    }
+
+    /// <summary>
+    /// Oeffnet den Dateimanager mit der Datei bereits markiert/ausgewaehlt (wie WPFs
+    /// "explorer.exe /select,..."). Windows/macOS unterstuetzen das direkt; unter Linux gibt es
+    /// keinen plattformweiten Standard dafuer, daher Fallback auf "enthaltenden Ordner oeffnen".
+    /// </summary>
+    public static void RevealInFileManager(string filePath)
+    {
+        try
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{filePath}\""));
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                Process.Start("open", $"-R \"{filePath}\"");
+            else
+            {
+                var dir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(dir)) OpenPath(dir);
+            }
+        }
+        catch
+        {
+            // Best-effort, siehe OpenPath.
+        }
+    }
+}

@@ -1,0 +1,29 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.DebugWindow"
+        Title="API Debug - Schuelerliste"
+        Height="620" Width="860"
+        Background="#F4F6FB"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" x:Name="TitleLabel" FontSize="15" FontWeight="Bold"
+                   Foreground="#1E2A4A" Margin="0,0,0,10" TextWrapping="Wrap"/>
+        <Border Grid.Row="1" Background="#1E2A4A" CornerRadius="8" Padding="14">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <TextBlock x:Name="OutputBox" FontFamily="Consolas" FontSize="12"
+                           Foreground="#C8D8FF" TextWrapping="Wrap"/>
+            </ScrollViewer>
+        </Border>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="CopyBtn" Content="In Zwischenablage kopieren"
+                    Classes="modern-button" Background="#27AE8F"
+                    Margin="0,0,10,0" Click="CopyBtn_Click"/>
+            <Button Content="Schliessen" Classes="modern-button" Click="Close_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

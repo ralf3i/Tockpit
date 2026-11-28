@@ -1,0 +1,1259 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Collections;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Newtonsoft.Json;
+using OfficeOpenXml;
+using OfficeOpenXml.Style;
+
+using AvBorder = Avalonia.Controls.Border;
+using AvImage = Avalonia.Controls.Image;
+
+namespace Tockpit
+{
+    public partial class SeatingWindow : Window
+    {
+        // ── Data ──────────────────────────────────────────────────────────────
+        private readonly WebUntisLesson _lesson;
+        private readonly List<StudentInfo> _students;
+        private readonly WebUntisService _service;
+        private readonly string _lessonKey;
+        private readonly string _dateStr;
+        private readonly string _className;
+        private readonly string _globalPhotoFolder;
+
+        private readonly Dictionary<int, int> _scores = new();
+        private readonly Dictionary<int, int> _cumulativeScores = new();
+        private readonly Dictionary<int, Point> _positions = new();
+
+        private readonly Dictionary<int, TextBlock> _scoreLabels = new();
+        private readonly Dictionary<int, AvImage> _photoImages = new();
+        // Kartenbreite (150) minus linker/rechter photoBorder-Margin (8+8) - siehe CreateCard.
+        private const double PhotoBoxWidth = 134;
+        private readonly Dictionary<int, TextBlock> _initialsLabels = new();
+
+        private AvBorder? _dragCard;
+        private IPointer? _dragPointer;
+        private Point _dragOffset;
+        private double _zoomLevel = 1.0;
+        private const double ZoomMin = 0.3;
+        private const double ZoomMax = 1.5;
+        private const double ZoomStep = 0.1;
+        private bool _isRubberBanding = false;
+        private Point _rubberStart;
+        private Avalonia.Controls.Shapes.Rectangle? _rubberRect;
+        private readonly HashSet<int> _selectedCards = new();
+        private Point _groupDragStart;
+        private Dictionary<int, Point> _groupDragOrigins = new();
+        private bool _forceClose = false;
+
+        private readonly List<string> _photoLog = new();
+
+        private readonly string _dataDir;
+        private string SeatingDir => Path.Combine(_dataDir, "Seating");
+        private string PositionFile => Path.Combine(SeatingDir, _lessonKey + "_pos.json");
+        private string ExcelPathFile => Path.Combine(SeatingDir, _lessonKey + "_xlpath.txt");
+        // ← lessonKey statt className: je Unterrichtseinheit separat
+        private string DisabledFile => Path.Combine(SeatingDir, _lessonKey + "_disabled.json");
+        private string ZoomFile => Path.Combine(SeatingDir, _lessonKey + "_zoom.txt");
+
+        private HashSet<int> _disabledStudents = new();
+
+        public string ExcelFilePath
+        {
+            get => (ExcelPathBox.Text ?? "").Trim();
+            set => ExcelPathBox.Text = value;
+        }
+
+        // ── Constructor ───────────────────────────────────────────────────────
+        public SeatingWindow(List<WebUntisLesson> allLessons, List<StudentInfo> students,
+                             WebUntisService service,
+                             string globalPhotoFolder = "",
+                             string dataDir = "")
+        {
+            InitializeComponent();
+            _lesson = allLessons.First();
+            _students = students;
+            _service = service;
+            _globalPhotoFolder = globalPhotoFolder;
+            _dataDir = string.IsNullOrWhiteSpace(dataDir)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                               "Tockpit")
+                : dataDir;
+
+            var day = _lesson.ParsedDate.DayOfWeek.ToString();
+            _className = _lesson.Classes.FirstOrDefault()?.Name ?? "Klasse";
+            var classes = string.Join("-", _lesson.Classes.Select(c => c.Name));
+            var subj = string.Join("-", _lesson.Subjects.Select(s => s.Name));
+            _lessonKey = SanitizeFileName($"{day}_{_lesson.StartTime}_{classes}_{subj}");
+            _dateStr = _lesson.ParsedDate.ToString("yyyy-MM-dd");
+
+            var lastLesson = allLessons.Last();
+            TitleLabel.Text = $"{subj}  {classes}  –  {day}";
+            DateLabel.Text = $"{_lesson.ParsedDate:dd.MM.yyyy}  " +
+                               $"{_lesson.ParsedStart:hh\\:mm}–{lastLesson.ParsedEnd:hh\\:mm}" +
+                               (allLessons.Count > 1 ? $"  ({allLessons.Count}×)" : "");
+            Title = $"Sitzplan — {subj} {classes}";
+
+            // SeatingDir MUSS vor Load* existieren
+            Directory.CreateDirectory(SeatingDir);
+
+            foreach (var s in _students) _scores[s.Id] = 0;
+
+            ExcelFilePath = File.Exists(ExcelPathFile)
+                ? File.ReadAllText(ExcelPathFile).Trim()
+                : "";
+
+            if (!string.IsNullOrEmpty(globalPhotoFolder))
+                PhotoFolderBox.Text = globalPhotoFolder;
+
+            LoadPositions();
+            LoadDisabled();
+            LoadScoresFromExcel();
+            LoadCumulativeScoresFromExcel();
+            LoadZoom();
+            BuildCards();
+
+            ThemeManager.ThemeChanged += OnThemeChanged;
+            Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
+            Opened += (_, _) => LoadPhotosFromFolder();
+        }
+
+        private void OnThemeChanged()
+        {
+            BuildCards();
+            LoadPhotosFromFolder();
+        }
+
+        // ── Disabled persistence ──────────────────────────────────────────────
+        private void LoadDisabled()
+        {
+            try
+            {
+                if (!File.Exists(DisabledFile)) return;
+                var json = File.ReadAllText(DisabledFile);
+                var ids = JsonConvert.DeserializeObject<List<int>>(json);
+                _disabledStudents = ids != null ? new HashSet<int>(ids) : new();
+            }
+            catch { _disabledStudents = new(); }
+        }
+
+        private void SaveDisabled()
+        {
+            try
+            {
+                Directory.CreateDirectory(SeatingDir);
+                File.WriteAllText(DisabledFile,
+                    JsonConvert.SerializeObject(_disabledStudents.ToList()));
+            }
+            catch { }
+        }
+
+        // ── Excel-Pfad: Ordner wählen ─────────────────────────────────────────
+        private async void BrowseFolderBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            var current = ExcelFilePath;
+            string? startDir = null;
+            if (!string.IsNullOrEmpty(current))
+            {
+                var dir = Path.GetDirectoryName(current);
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) startDir = dir;
+            }
+
+            var folder = await DialogHelper.PickFolderAsync(this, "Ordner wählen", startDir);
+            if (folder == null) return;
+
+            ExcelFilePath = Path.Combine(folder, _lessonKey + ".xlsx");
+        }
+
+        // ── Excel-Pfad: Datei direkt wählen ──────────────────────────────────
+        private async void BrowseExcelBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            var current = ExcelFilePath;
+            var fileName = await DialogHelper.PickSaveFileAsync(this,
+                $"Excel-Datei für {_lessonKey} wählen",
+                string.IsNullOrEmpty(current) ? null : Path.GetFileName(current),
+                ("Excel-Dateien", new[] { "xlsx" }));
+            if (fileName != null) ExcelFilePath = fileName;
+        }
+
+        // ── Excel-Pfad: von MainWindow-Kontextmenü setzen ─────────────────────
+        public void SetExcelPathFromContextMenu(string newPath)
+        {
+            ExcelFilePath = newPath;
+            try { File.WriteAllText(ExcelPathFile, newPath); } catch { }
+        }
+
+        // ── Kein Pfad: Warnung ────────────────────────────────────────────────
+        private async Task<bool> WarnIfNoPathAsync()
+        {
+            if (!string.IsNullOrEmpty(ExcelFilePath)) return false;
+            await DialogHelper.ShowMessageAsync(this,
+                "Es wurde noch kein Excel-Pfad für diese Unterrichtseinheit festgelegt.\n\n" +
+                "Bitte über '📁 Ordner' oder '📄 Datei' einen Pfad wählen.",
+                "Kein Excel-Pfad gesetzt", DialogIcon.Warning);
+            return true;
+        }
+
+        // ── Schließen ─────────────────────────────────────────────────────────
+        // Avalonia kennt keinen blockierenden MessageBox/Dialog-Aufruf innerhalb eines
+        // synchronen Closing-Handlers wie WPF - daher hier immer erst abbrechen (e.Cancel),
+        // async nachfragen/speichern, und danach per _forceClose wirklich schließen.
+        private async void Window_Closing(object? sender, WindowClosingEventArgs e)
+        {
+            if (_forceClose) return;
+            e.Cancel = true;
+
+            if (string.IsNullOrEmpty(ExcelFilePath))
+            {
+                var closeAnyway = await DialogHelper.ShowConfirmAsync(this,
+                    "Es wurde kein Excel-Pfad gesetzt.\n" +
+                    "Die Bewertungen dieser Stunde werden NICHT gespeichert.\n\n" +
+                    "Fenster trotzdem schließen?",
+                    "Kein Excel-Pfad – Daten gehen verloren", DialogIcon.Warning);
+                if (!closeAnyway) return;
+                SavePositions();
+                _forceClose = true;
+                Close();
+                return;
+            }
+            if (!await ExcelFileGuard.EnsureWritableAsync(ExcelFilePath, this,
+                    "Abbrechen = Fenster bleibt geöffnet (sonst gehen die Bewertungen verloren)."))
+                return;
+            SavePositions();
+            try { File.WriteAllText(ExcelPathFile, ExcelFilePath); } catch { }
+            await SaveXlsxAsync(silent: true, refreshUi: false);
+            _forceClose = true;
+            Close();
+        }
+
+        // ── Photo loading ─────────────────────────────────────────────────────
+        private void LoadPhotosFromFolder()
+        {
+            _photoLog.Clear();
+            var folder = (PhotoFolderBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(folder)) folder = _globalPhotoFolder;
+
+            if (string.IsNullOrEmpty(folder))
+            {
+                Log("ℹ Kein Foto-Ordner gesetzt.");
+                StatusLabel.Text = "⚠ Kein Foto-Ordner";
+                return;
+            }
+            try { Directory.CreateDirectory(folder); }
+            catch (Exception ex) { Log($"❌ Ordner-Fehler: {ex.Message}"); StatusLabel.Text = "❌ Ordner-Fehler"; return; }
+
+            var classDir = Path.Combine(folder, _className);
+            Log($"📂 Basis:  {folder}");
+            Log($"📂 Klasse: {classDir}");
+            if (!Directory.Exists(classDir)) { Directory.CreateDirectory(classDir); Log("✅ Klassen-Ordner angelegt."); }
+
+            var existingFiles = Directory.GetFiles(classDir, "*.jpg")
+                .Concat(Directory.GetFiles(classDir, "*.jpeg"))
+                .Concat(Directory.GetFiles(classDir, "*.png")).ToList();
+            Log($"📷 {existingFiles.Count} Dateien gefunden");
+
+            int loaded = 0, placeholders = 0, errors = 0;
+            foreach (var student in _students)
+            {
+                var expectedFileName = PhotoFileName(student);
+                var expectedBase = Path.GetFileNameWithoutExtension(expectedFileName);
+                var match = existingFiles.FirstOrDefault(f =>
+                {
+                    var n = Path.GetFileNameWithoutExtension(f);
+                    var b = System.Text.RegularExpressions.Regex.Replace(n, @"\.\d+$", "");
+                    return string.Equals(b, expectedBase, StringComparison.OrdinalIgnoreCase);
+                });
+
+                if (match == null)
+                {
+                    var ph = Path.Combine(classDir, expectedFileName);
+                    int n = 2;
+                    while (File.Exists(ph) && new FileInfo(ph).Length > 0)
+                        ph = Path.Combine(classDir, $"{expectedBase}.{n++}.jpg");
+                    try { File.WriteAllBytes(ph, Array.Empty<byte>()); placeholders++; }
+                    catch (Exception ex) { Log($"❌ Platzhalter: {ex.Message}"); errors++; }
+                    continue;
+                }
+
+                if (new FileInfo(match).Length == 0) continue;
+                try
+                {
+                    var bmp = LoadBitmap(match);
+                    if (bmp == null) { errors++; continue; }
+                    if (_photoImages.TryGetValue(student.Id, out var imgEl))
+                    {
+                        imgEl.Source = bmp;
+                        // Avalonias Stretch=UniformToFill-Überlauf (für den -Margin-Ausschnitt
+                        // unten) hängt von der tatsächlich gemessenen Image-Breite ab, die hier
+                        // nicht zuverlässig genau PhotoBoxWidth ergibt (anders als in WPF) - darum
+                        // Breite/Höhe explizit passend zum Seitenverhältnis des Fotos setzen, damit
+                        // der feste Crop-Versatz unten wieder wie im Original greift.
+                        imgEl.Width = PhotoBoxWidth;
+                        imgEl.Height = PhotoBoxWidth * bmp.PixelSize.Height / bmp.PixelSize.Width;
+                        if (_initialsLabels.TryGetValue(student.Id, out var tb))
+                            tb.IsVisible = false;
+                    }
+                    loaded++;
+                }
+                catch (Exception ex) { Log($"❌ {student.FullName}: {ex.Message}"); errors++; }
+            }
+
+            StatusLabel.Text = $"✅ {loaded} Fotos"
+                + (placeholders > 0 ? $"  · {placeholders} Platzhalter" : "")
+                + (errors > 0 ? $"  · {errors} Fehler" : "");
+        }
+
+        private static Bitmap? LoadBitmap(string path)
+        {
+            try
+            {
+                using var ms = new MemoryStream(File.ReadAllBytes(path));
+                return Bitmap.DecodeToWidth(ms, 140);
+            }
+            catch { return null; }
+        }
+
+        private void Log(string msg) => _photoLog.Add(msg);
+
+        // Hinweis: aktuell in keiner XAML an einen Button gebunden (auch im WPF-Original nicht
+        // verdrahtet) - unverändert als erreichbare Methode übernommen, nicht gelöscht.
+        private async void FetchApiBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            var folder = (PhotoFolderBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(folder)) folder = _globalPhotoFolder;
+            if (string.IsNullOrEmpty(folder))
+            {
+                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst einen Foto-Ordner in der Hauptansicht einstellen.",
+                    "Kein Foto-Ordner", DialogIcon.Warning);
+                return;
+            }
+            var classDir = Path.Combine(folder, _className);
+            try { Directory.CreateDirectory(classDir); }
+            catch (Exception ex) { await DialogHelper.ShowErrorAsync(this, ex.Message); return; }
+
+            StatusLabel.Text = "⏳ Hole Fotos von API...";
+            _photoLog.Add($"=== API-Download: {DateTime.Now:HH:mm:ss} ===");
+
+            int ok = 0, skip = 0, fail = 0;
+            var sem = new SemaphoreSlim(4);
+            var lck = new object();
+
+            await Task.WhenAll(_students.Select(async student =>
+            {
+                await sem.WaitAsync();
+                try
+                {
+                    var fileName = PhotoFileName(student);
+                    var dest = Path.Combine(classDir, fileName);
+                    if (File.Exists(dest) && new FileInfo(dest).Length > 100)
+                    { Log($"⏭ Vorhanden: {fileName}"); lock (lck) skip++; return; }
+
+                    var (bmp, rawBytes, detail) = await _service.GetStudentPhotoDetailedAsync(student.Id);
+                    if (bmp == null || rawBytes == null) { Log($"   ⚠ {detail}"); lock (lck) fail++; return; }
+                    File.WriteAllBytes(dest, rawBytes);
+                    Log($"   ✅ {fileName}  ({detail})");
+                    lock (lck) ok++;
+                }
+                catch (Exception ex) { Log($"❌ {student.FullName}: {ex.Message}"); lock (lck) fail++; }
+                finally { sem.Release(); }
+            }));
+
+            StatusLabel.Text = $"API: {ok} neu · {skip} vorhanden · {fail} n. verfügbar";
+            if (ok > 0) LoadPhotosFromFolder();
+        }
+
+        // ── Score persistence ─────────────────────────────────────────────────
+        private void LoadScoresFromExcel()
+        {
+            var path = ExcelFilePath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            try
+            {
+                ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+                using var pkg = new ExcelPackage(new FileInfo(path));
+                var ws = pkg.Workbook.Worksheets.FirstOrDefault(s =>
+                    string.Equals(s.Name, "Mitarbeit", StringComparison.OrdinalIgnoreCase));
+                if (ws == null) { StatusLabel.Text = "Keine \"Mitarbeit\"-Tabelle gefunden"; return; }
+                if (ws.Dimension == null) return;
+
+                int lastCol = ws.Dimension.End.Column, lastRow = ws.Dimension.End.Row;
+                int targetCol = -1;
+                for (int c = 3; c <= lastCol; c++)
+                    if ((ws.Cells[1, c].Value?.ToString() ?? "") == _dateStr)
+                    { targetCol = c; break; }
+
+                if (targetCol < 0) { StatusLabel.Text = "📊 Neue Stunde – Werte bei 0"; return; }
+
+                for (int row = 2; row <= lastRow; row++)
+                {
+                    if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
+                    var raw = ws.Cells[row, targetCol].Value;
+                    if (raw != null && double.TryParse(raw.ToString(), out double d))
+                        _scores[sid] = (int)d;
+                }
+                StatusLabel.Text = $"📊 Werte geladen ({_dateStr})";
+            }
+            catch { }
+        }
+
+        // Summe über alle Datumsspalten je Schüler (für die farbliche Mitarbeit-Statusanzeige
+        // auf den Karten) — bewusst selbst aufsummiert statt die "∑ Mitarbeit"-Formelzelle (Spalte C)
+        // zu lesen, da EPPlus Formelzellen ohne vorheriges Calculate() als leer liefert.
+        private void LoadCumulativeScoresFromExcel()
+        {
+            _cumulativeScores.Clear();
+            var path = ExcelFilePath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            try
+            {
+                ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+                using var pkg = new ExcelPackage(new FileInfo(path));
+                var ws = pkg.Workbook.Worksheets.FirstOrDefault(s =>
+                    string.Equals(s.Name, "Mitarbeit", StringComparison.OrdinalIgnoreCase));
+                if (ws?.Dimension == null) return;
+
+                int lastCol = ws.Dimension.End.Column, lastRow = ws.Dimension.End.Row;
+                for (int row = 2; row <= lastRow; row++)
+                {
+                    if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
+                    int sum = 0;
+                    for (int c = 4; c <= lastCol; c++)
+                    {
+                        var raw = ws.Cells[row, c].Value;
+                        if (raw != null && double.TryParse(raw.ToString(), out double d))
+                            sum += (int)d;
+                    }
+                    _cumulativeScores[sid] = sum;
+                }
+            }
+            catch { }
+        }
+
+        // ── Position persistence ──────────────────────────────────────────────
+        private void LoadPositions()
+        {
+            if (!File.Exists(PositionFile)) return;
+            try
+            {
+                var dict = JsonConvert.DeserializeObject<Dictionary<int, SerPoint>>(
+                    File.ReadAllText(PositionFile));
+                if (dict == null) return;
+                foreach (var (id, p) in dict) _positions[id] = new Point(p.X, p.Y);
+            }
+            catch { }
+        }
+
+        private void SavePositions()
+        {
+            var dict = _positions.ToDictionary(
+                kv => kv.Key,
+                kv => new SerPoint { X = kv.Value.X, Y = kv.Value.Y });
+            File.WriteAllText(PositionFile, JsonConvert.SerializeObject(dict));
+        }
+
+        private class SerPoint { public double X; public double Y; }
+
+        // ── Build cards ───────────────────────────────────────────────────────
+        private void BuildCards()
+        {
+            SeatingCanvas.Children.Clear();
+            _scoreLabels.Clear();
+            _photoImages.Clear();
+            _initialsLabels.Clear();
+            _selectedCards.Clear();
+
+            ZoomHost.LayoutTransform = new ScaleTransform(_zoomLevel, _zoomLevel);
+            if (ZoomLabel != null) ZoomLabel.Text = $"{(int)Math.Round(_zoomLevel * 100)} %";
+            DrawGrid();
+            SeatingCanvas.PointerPressed -= Canvas_PointerPressed;
+            SeatingCanvas.PointerPressed += Canvas_PointerPressed;
+            SeatingCanvas.PointerMoved -= Canvas_PointerMoved;
+            SeatingCanvas.PointerMoved += Canvas_PointerMoved;
+            SeatingCanvas.PointerReleased -= Canvas_PointerReleased;
+            SeatingCanvas.PointerReleased += Canvas_PointerReleased;
+
+            int cols = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(_students.Count)));
+            int idx = 0;
+            foreach (var student in _students)
+            {
+                var pos = _positions.TryGetValue(student.Id, out var saved)
+                    ? saved
+                    : new Point(30 + (idx % cols) * 170, 30 + (idx / cols) * 230);
+                idx++;
+                var card = CreateCard(student);
+                Canvas.SetLeft(card, pos.X);
+                Canvas.SetTop(card, pos.Y);
+                SeatingCanvas.Children.Add(card);
+            }
+        }
+
+        private AvBorder CreateCard(StudentInfo student)
+        {
+            SolidColorBrush R(string key) =>
+                (SolidColorBrush)Application.Current!.Resources[key]!;
+
+            int cumulative = _cumulativeScores.GetValueOrDefault(student.Id, 0);
+            var card = new AvBorder
+            {
+                Width = 150,
+                Height = 190,
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(TintColor(R("SW_CardBg").Color, CumulativeStatusColor(cumulative), 0.30)),
+                BorderBrush = new SolidColorBrush(CumulativeStatusColor(cumulative)),
+                BorderThickness = new Thickness(2.5),
+                Cursor = new Cursor(StandardCursorType.SizeAll),
+                Tag = student.Id,
+                BoxShadow = BoxShadows.Parse("2 3 14 0 #8C000000"),
+            };
+            ToolTip.SetTip(card, $"Gesamt-Mitarbeit: {cumulative.ToString("+0;-0;0")}");
+
+            var outer = new Grid();
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(112) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+
+            // Photo
+            var photoBorder = new AvBorder
+            {
+                Margin = new Thickness(8, 6, 8, 0),
+                CornerRadius = new CornerRadius(7),
+                Background = R("SW_PhotoBg"),
+                ClipToBounds = true,
+            };
+            var photoGrid = new Grid();
+            var initials = new TextBlock
+            {
+                Text = GetInitials(student),
+                FontSize = 32,
+                FontWeight = FontWeight.Bold,
+                Foreground = R("SW_InitialsFg"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            _initialsLabels[student.Id] = initials;
+            photoGrid.Children.Add(initials);
+            var imgEl = new AvImage
+            {
+                Stretch = Stretch.UniformToFill,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, -23, 0, 0),
+            };
+            _photoImages[student.Id] = imgEl;
+            photoGrid.Children.Add(imgEl);
+            photoBorder.Child = photoGrid;
+            Grid.SetRow(photoBorder, 0);
+            outer.Children.Add(photoBorder);
+
+            // Name
+            var nameTb = new TextBlock
+            {
+                Text = $"{student.LastName}\n{student.FirstName}",
+                FontSize = 14,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = R("SW_NameFg"),
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 1, 4, 0),
+                TextWrapping = TextWrapping.NoWrap,
+                IsHitTestVisible = false,
+            };
+            Grid.SetRow(nameTb, 1);
+            outer.Children.Add(nameTb);
+
+            // Score row
+            var scoreRow = new Grid { Margin = new Thickness(6, 0, 6, 2) };
+            scoreRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            scoreRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+            scoreRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            int initScore = _scores.GetValueOrDefault(student.Id, 0);
+            var scoreLabel = new TextBlock
+            {
+                Text = initScore.ToString("+0;-0;0"),
+                FontSize = 20,
+                FontWeight = FontWeight.Bold,
+                Foreground = ScoreColor(initScore),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            _scoreLabels[student.Id] = scoreLabel;
+            Grid.SetColumn(scoreLabel, 1);
+            scoreRow.Children.Add(scoreLabel);
+
+            var minus = MakeScoreBtn("−", student.Id, -1);
+            Grid.SetColumn(minus, 0); scoreRow.Children.Add(minus);
+            var plus = MakeScoreBtn("+", student.Id, +1);
+            Grid.SetColumn(plus, 2); scoreRow.Children.Add(plus);
+
+            Grid.SetRow(scoreRow, 2);
+            outer.Children.Add(scoreRow);
+
+            card.Child = outer;
+
+            // ── Abwesenheits-Overlay ──────────────────────────────────────────
+            if (student.IsAbsent)
+            {
+                card.Opacity = 0.65;
+                card.BorderBrush = new SolidColorBrush(Color.FromRgb(211, 47, 47));
+                card.BorderThickness = new Thickness(2.5);
+
+                var absentBadge = new AvBorder
+                {
+                    Width = 28,
+                    Height = 28,
+                    CornerRadius = new CornerRadius(14),
+                    Background = new SolidColorBrush(Color.FromRgb(211, 47, 47)),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, -10, -10, 0),
+                    Child = new TextBlock
+                    {
+                        Text = "🚫",
+                        FontSize = 14,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                    IsHitTestVisible = false,
+                };
+                absentBadge.ZIndex = 10;
+                card.Child = null;
+                var w1 = new Grid();
+                w1.Children.Add(outer);
+                w1.Children.Add(absentBadge);
+                card.Child = w1;
+            }
+
+            // ── Deaktiviert-Overlay ───────────────────────────────────────────
+            if (_disabledStudents.Contains(student.Id))
+            {
+                card.Opacity = 0.35;
+                card.BorderBrush = new SolidColorBrush(Color.FromRgb(120, 120, 120));
+                card.BorderThickness = new Thickness(1.5);
+
+                var disabledBadge = new AvBorder
+                {
+                    Width = 28,
+                    Height = 28,
+                    CornerRadius = new CornerRadius(14),
+                    Background = new SolidColorBrush(Color.FromRgb(100, 100, 100)),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(-10, -10, 0, 0),
+                    Child = new TextBlock
+                    {
+                        Text = "✖",
+                        FontSize = 13,
+                        Foreground = Brushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                    IsHitTestVisible = false,
+                };
+                disabledBadge.ZIndex = 10;
+                var currentChild = card.Child;
+                card.Child = null;
+                var w2 = new Grid();
+                if (currentChild != null) w2.Children.Add(currentChild);
+                w2.Children.Add(disabledBadge);
+                card.Child = w2;
+            }
+
+            // ── Rechtsklick-Kontextmenü ───────────────────────────────────────
+            card.PointerReleased += (s, e) =>
+            {
+                if (e.InitialPressMouseButton != MouseButton.Right) return;
+                if (card.Tag is not int sid) return;
+                bool isDisabled = _disabledStudents.Contains(sid);
+
+                var menu = new ContextMenu();
+                var item = new MenuItem
+                {
+                    Header = isDisabled ? "✅ Schüler aktivieren" : "🚫 Schüler deaktivieren",
+                };
+                item.Click += (_, _) =>
+                {
+                    if (isDisabled) _disabledStudents.Remove(sid);
+                    else _disabledStudents.Add(sid);
+                    SaveDisabled();
+                    BuildCards();
+                    LoadPhotosFromFolder();
+                };
+                menu.Items.Add(item);
+                card.ContextMenu = menu;
+                menu.Open(card);
+            };
+
+            card.PointerPressed += Card_PointerPressed;
+            card.PointerReleased += Card_PointerReleased;
+            card.PointerMoved += Card_PointerMoved;
+
+            return card;
+        }
+
+        private static SolidColorBrush ScoreColor(int v) =>
+            v > 0 ? new SolidColorBrush(Color.FromRgb(129, 199, 132))
+          : v < 0 ? new SolidColorBrush(Color.FromRgb(239, 154, 154))
+          : new SolidColorBrush(Colors.White);
+
+        // Statusfarbe für die Gesamt-Mitarbeit (Summe über alle Stunden): neutrales Grau
+        // bei 0, Verlauf Richtung Grün für positive bzw. Rot für negative Summen. Skala ±6 Punkte
+        // entspricht voller Farbsättigung — bei Bedarf hier anpassen.
+        private static Color CumulativeStatusColor(int sum)
+        {
+            const double scale = 6.0;
+            double t = Math.Clamp(sum / scale, -1.0, 1.0);
+            var neutral = Color.FromRgb(158, 158, 158);
+            var target = t >= 0 ? Color.FromRgb(46, 125, 50) : Color.FromRgb(198, 40, 40);
+            double a = Math.Abs(t);
+            return Color.FromRgb(
+                (byte)(neutral.R + (target.R - neutral.R) * a),
+                (byte)(neutral.G + (target.G - neutral.G) * a),
+                (byte)(neutral.B + (target.B - neutral.B) * a));
+        }
+
+        // Mischt die Statusfarbe mit dem (theme-abhängigen) Karten-Hintergrund, damit die
+        // Ampelfarbe auch innerhalb der Karte sichtbar ist, statt nur am Rahmen.
+        private static Color TintColor(Color baseColor, Color tint, double amount)
+        {
+            return Color.FromRgb(
+                (byte)(baseColor.R + (tint.R - baseColor.R) * amount),
+                (byte)(baseColor.G + (tint.G - baseColor.G) * amount),
+                (byte)(baseColor.B + (tint.B - baseColor.B) * amount));
+        }
+
+        private void RefreshScoreLabel(int id)
+        {
+            if (!_scoreLabels.TryGetValue(id, out var tb)) return;
+            int v = _scores.GetValueOrDefault(id);
+            tb.Text = v.ToString("+0;-0;0");
+            tb.Foreground = ScoreColor(v);
+        }
+
+        // Avalonias Standard-Button-Template respektiert Background/CornerRadius bereits direkt -
+        // kein eigenes ControlTemplate (WPF FrameworkElementFactory-Äquivalent) nötig für den runden Look.
+        private Button MakeScoreBtn(string label, int studentId, int delta)
+        {
+            var bgBrush = delta > 0
+                ? (SolidColorBrush)Application.Current!.Resources["SW_PlusBg"]!
+                : (SolidColorBrush)Application.Current!.Resources["SW_MinusBg"]!;
+            var btn = new Button
+            {
+                Content = label,
+                FontSize = 15,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White,
+                Background = bgBrush,
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(17),
+                Width = 34,
+                Height = 34,
+                Cursor = new Cursor(StandardCursorType.Hand),
+            };
+            btn.Click += (_, e) =>
+            {
+                _scores[studentId] = _scores.GetValueOrDefault(studentId) + delta;
+                RefreshScoreLabel(studentId);
+            };
+            return btn;
+        }
+
+        private static string GetInitials(StudentInfo s)
+        {
+            var f = s.FirstName?.Length > 0 ? s.FirstName[0].ToString() : "";
+            var l = s.LastName?.Length > 0 ? s.LastName[0].ToString() : "";
+            return (f + l).ToUpper();
+        }
+
+        // ── Drag ──────────────────────────────────────────────────────────────
+        private void Card_PointerPressed(object? sender, PointerPressedEventArgs e)
+        {
+            if (sender is not AvBorder card) return;
+            if (!e.GetCurrentPoint(card).Properties.IsLeftButtonPressed) return;
+            if (card.Tag is not int sid) return;
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                if (_selectedCards.Contains(sid)) _selectedCards.Remove(sid);
+                else _selectedCards.Add(sid);
+                HighlightSelection(); e.Handled = true; return;
+            }
+            if (!_selectedCards.Contains(sid))
+            { _selectedCards.Clear(); _selectedCards.Add(sid); HighlightSelection(); }
+            _dragCard = card;
+            _dragOffset = e.GetPosition(card);
+            _groupDragStart = e.GetPosition(SeatingCanvas);
+            _groupDragOrigins = _selectedCards.ToDictionary(id => id, id =>
+            {
+                if (_positions.TryGetValue(id, out var p)) return p;
+                // Fallback: aktuelle Canvas-Position der Karte lesen
+                var c = SeatingCanvas.Children.OfType<AvBorder>()
+                            .FirstOrDefault(b => b.Tag is int t && t == id);
+                var pos = c != null
+                    ? new Point(Canvas.GetLeft(c), Canvas.GetTop(c))
+                    : new Point(0, 0);
+                _positions[id] = pos;   // sofort eintragen
+                return pos;
+            });
+            _dragPointer = e.Pointer;
+            e.Pointer.Capture(card);
+            e.Handled = true;
+        }
+
+        private void Card_PointerMoved(object? sender, PointerEventArgs e)
+        {
+            if (_dragCard == null) return;
+            var cur = e.GetPosition(SeatingCanvas);
+            double dx = cur.X - _groupDragStart.X;
+            double dy = cur.Y - _groupDragStart.Y;
+            foreach (var id in _selectedCards)
+            {
+                if (!_groupDragOrigins.TryGetValue(id, out var origin)) continue;
+                double nx = Math.Max(0, Math.Min(origin.X + dx, SeatingCanvas.Width - 155));
+                double ny = Math.Max(0, Math.Min(origin.Y + dy, SeatingCanvas.Height - 220));
+                _positions[id] = new Point(nx, ny);
+                var cardEl = SeatingCanvas.Children.OfType<AvBorder>()
+                    .FirstOrDefault(b => b.Tag is int t && t == id);
+                if (cardEl != null) { Canvas.SetLeft(cardEl, nx); Canvas.SetTop(cardEl, ny); }
+            }
+            e.Handled = true;
+        }
+
+        private void Card_PointerReleased(object? sender, PointerReleasedEventArgs e)
+        {
+            _dragPointer?.Capture(null);
+            _dragPointer = null;
+            _dragCard = null;
+        }
+
+        private void HighlightSelection()
+        {
+            SolidColorBrush R(string key) => (SolidColorBrush)Application.Current!.Resources[key]!;
+            foreach (var card in SeatingCanvas.Children.OfType<AvBorder>())
+            {
+                if (card.Tag is not int sid) continue;
+                if (_selectedCards.Contains(sid))
+                { card.BorderThickness = new Thickness(2.5); card.BorderBrush = new SolidColorBrush(Color.FromRgb(79, 142, 247)); }
+                else
+                { card.BorderThickness = new Thickness(1.5); card.BorderBrush = R("SW_CardBorder"); }
+            }
+        }
+
+        private void Canvas_PointerPressed(object? sender, PointerPressedEventArgs e)
+        {
+            if (e.Source is not Canvas) return;
+            if (!e.GetCurrentPoint(SeatingCanvas).Properties.IsLeftButtonPressed) return;
+            _isRubberBanding = true;
+            _rubberStart = e.GetPosition(SeatingCanvas);
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Shift) && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            { _selectedCards.Clear(); HighlightSelection(); }
+            _rubberRect = new Avalonia.Controls.Shapes.Rectangle
+            {
+                Stroke = new SolidColorBrush(Color.FromRgb(79, 142, 247)),
+                StrokeThickness = 1.5,
+                StrokeDashArray = new AvaloniaList<double> { 4, 2 },
+                Fill = new SolidColorBrush(Color.FromArgb(30, 79, 142, 247)),
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(_rubberRect, _rubberStart.X);
+            Canvas.SetTop(_rubberRect, _rubberStart.Y);
+            SeatingCanvas.Children.Add(_rubberRect);
+            e.Pointer.Capture(SeatingCanvas);
+            e.Handled = true;
+        }
+
+        private void Canvas_PointerMoved(object? sender, PointerEventArgs e)
+        {
+            if (!_isRubberBanding || _rubberRect == null) return;
+            var cur = e.GetPosition(SeatingCanvas);
+            double x = Math.Min(cur.X, _rubberStart.X);
+            double y = Math.Min(cur.Y, _rubberStart.Y);
+            double w = Math.Abs(cur.X - _rubberStart.X);
+            double h = Math.Abs(cur.Y - _rubberStart.Y);
+            Canvas.SetLeft(_rubberRect, x); Canvas.SetTop(_rubberRect, y);
+            _rubberRect.Width = w; _rubberRect.Height = h;
+            e.Handled = true;
+        }
+
+        private void Canvas_PointerReleased(object? sender, PointerReleasedEventArgs e)
+        {
+            if (!_isRubberBanding) return;
+            _isRubberBanding = false;
+            e.Pointer.Capture(null);
+            if (_rubberRect != null)
+            {
+                var selRect = new Rect(Canvas.GetLeft(_rubberRect), Canvas.GetTop(_rubberRect),
+                    _rubberRect.Width, _rubberRect.Height);
+                SeatingCanvas.Children.Remove(_rubberRect); _rubberRect = null;
+                foreach (var card in SeatingCanvas.Children.OfType<AvBorder>())
+                {
+                    if (card.Tag is not int sid) continue;
+                    var cardRect = new Rect(Canvas.GetLeft(card), Canvas.GetTop(card),
+                        card.Bounds.Width > 0 ? card.Bounds.Width : 150,
+                        card.Bounds.Height > 0 ? card.Bounds.Height : 215);
+                    if (selRect.Intersects(cardRect)) _selectedCards.Add(sid);
+                }
+                HighlightSelection();
+            }
+            e.Handled = true;
+        }
+
+        // ── Raster ──────────────────────────────────────────────────────────
+        private void DrawGrid()
+        {
+            const double gridSize = 40.0;
+            double cw = SeatingCanvas.Width, ch = SeatingCanvas.Height;
+            var minor = new SolidColorBrush(Color.FromArgb(28, 150, 170, 210));
+            var major = new SolidColorBrush(Color.FromArgb(55, 100, 130, 200));
+            for (double x = 0; x <= cw; x += gridSize)
+            {
+                bool m = ((int)Math.Round(x) % (int)(gridSize * 5)) == 0;
+                var l = new Avalonia.Controls.Shapes.Line
+                {
+                    StartPoint = new Point(x, 0),
+                    EndPoint = new Point(x, ch),
+                    Stroke = m ? major : minor,
+                    StrokeThickness = m ? 1.0 : 0.5,
+                    IsHitTestVisible = false
+                };
+                l.ZIndex = -1; SeatingCanvas.Children.Add(l);
+            }
+            for (double y = 0; y <= ch; y += gridSize)
+            {
+                bool m = ((int)Math.Round(y) % (int)(gridSize * 5)) == 0;
+                var l = new Avalonia.Controls.Shapes.Line
+                {
+                    StartPoint = new Point(0, y),
+                    EndPoint = new Point(cw, y),
+                    Stroke = m ? major : minor,
+                    StrokeThickness = m ? 1.0 : 0.5,
+                    IsHitTestVisible = false
+                };
+                l.ZIndex = -1; SeatingCanvas.Children.Add(l);
+            }
+        }
+
+        // ── Zoom ─────────────────────────────────────────────────────────────
+        private void LoadZoom()
+        {
+            try
+            {
+                if (!File.Exists(ZoomFile)) return;
+                var raw = File.ReadAllText(ZoomFile).Trim();
+                if (double.TryParse(raw, System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture, out double z))
+                    _zoomLevel = Math.Max(ZoomMin, Math.Min(ZoomMax, z));
+            }
+            catch { }
+        }
+
+        private void SaveZoom()
+        {
+            try
+            {
+                Directory.CreateDirectory(SeatingDir);
+                File.WriteAllText(ZoomFile,
+                    _zoomLevel.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            catch { }
+        }
+
+        private void ZoomInBtn_Click(object? sender, RoutedEventArgs e)
+        { _zoomLevel = Math.Min(ZoomMax, Math.Round(_zoomLevel + ZoomStep, 1)); SaveZoom(); BuildCards(); LoadPhotosFromFolder(); }
+
+        private void ZoomOutBtn_Click(object? sender, RoutedEventArgs e)
+        { _zoomLevel = Math.Max(ZoomMin, Math.Round(_zoomLevel - ZoomStep, 1)); SaveZoom(); BuildCards(); LoadPhotosFromFolder(); }
+
+        private void ZoomResetBtn_Click(object? sender, RoutedEventArgs e)
+        { _zoomLevel = 1.0; SaveZoom(); BuildCards(); LoadPhotosFromFolder(); }
+
+        // ── Toolbar ───────────────────────────────────────────────────────────
+        private async void ResetBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            if (!await DialogHelper.ShowConfirmAsync(this, "Alle Mitarbeitswerte auf 0?", "Reset")) return;
+            foreach (var s in _students) { _scores[s.Id] = 0; RefreshScoreLabel(s.Id); }
+        }
+
+        private void CloseBtn_Click(object? sender, RoutedEventArgs e) => Close();
+
+        private async void OpenExcelBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(ExcelFilePath))
+            {
+                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst einen Excel-Pfad über '📁 Ordner' oder '📄 Datei' setzen.",
+                    "Kein Pfad");
+                return;
+            }
+            if (!File.Exists(ExcelFilePath))
+            {
+                await DialogHelper.ShowMessageAsync(this, "Datei existiert noch nicht. Erst speichern.", "Hinweis");
+                return;
+            }
+            try
+            {
+                DialogHelper.OpenPath(ExcelFilePath);
+            }
+            catch (Exception ex)
+            {
+                await DialogHelper.ShowErrorAsync(this, ex.Message);
+            }
+        }
+
+        // ── Excel export ──────────────────────────────────────────────────────
+        private async void SaveXlsxBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            if (await WarnIfNoPathAsync()) return;
+            await SaveXlsxAsync(silent: false);
+        }
+
+        private async Task SaveXlsxAsync(bool silent, bool refreshUi = true)
+        {
+            if (string.IsNullOrEmpty(ExcelFilePath)) return;
+            if (!await ExcelFileGuard.EnsureWritableAsync(ExcelFilePath, this)) return;
+
+            // In eine temporaere Datei schreiben — so bleibt die Originaldatei
+            // unangetastet, falls beim Speichern (z.B. wegen einer von Excel
+            // gesperrten Datei oder eines EPPlus-Fehlers) etwas schiefgeht.
+            var tempPath = ExcelFilePath + ".tmp";
+            try
+            {
+                ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+                Directory.CreateDirectory(Path.GetDirectoryName(ExcelFilePath)!);
+
+                ExcelPackage pkg;
+                ExcelWorksheet ws;
+                List<string>? originalSheetNames = null;
+
+                if (File.Exists(ExcelFilePath))
+                {
+                    pkg = new ExcelPackage(new FileInfo(ExcelFilePath));
+                    originalSheetNames = pkg.Workbook.Worksheets.Select(s => s.Name).ToList();
+                    ws = pkg.Workbook.Worksheets.FirstOrDefault(s =>
+                              string.Equals(s.Name, "Mitarbeit", StringComparison.OrdinalIgnoreCase))
+                          ?? pkg.Workbook.Worksheets.Add("Mitarbeit");
+                }
+                else
+                {
+                    pkg = new ExcelPackage();
+                    ws = pkg.Workbook.Worksheets.Add("Mitarbeit");
+                }
+
+                InitSheet(ws);
+                EnsureStudentRows(ws);
+                int col = FindOrCreateDateCol(ws, _dateStr);
+
+                for (int row = 2; row <= (ws.Dimension?.End.Row ?? 1); row++)
+                {
+                    if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
+                    if (_disabledStudents.Contains(sid)) continue;
+
+                    var cell = ws.Cells[row, col];
+                    cell.Style.HorizontalAlignment = ExcelHorizontalAlignment.Center;
+
+                    var student = _students.FirstOrDefault(s => s.Id == sid);
+                    if (student?.IsAbsent == true)
+                    {
+                        cell.Value = "X";
+                        cell.Style.Font.Color.SetColor(System.Drawing.Color.FromArgb(211, 47, 47));
+                        cell.Style.Font.Bold = true;
+                    }
+                    else if (_scores.TryGetValue(sid, out int score))
+                    {
+                        cell.Value = score;
+                        cell.Style.Font.Color.SetColor(
+                            score > 0 ? System.Drawing.Color.FromArgb(27, 94, 32) :
+                            score < 0 ? System.Drawing.Color.FromArgb(183, 28, 28) :
+                                        System.Drawing.Color.Black);
+                    }
+                }
+
+                RefreshSumRow(ws);
+
+                if (File.Exists(tempPath)) File.Delete(tempPath);
+                pkg.SaveAs(new FileInfo(tempPath));
+                pkg.Dispose();
+
+                // Sicherheitscheck: sind alle vorher vorhandenen Arbeitsblaetter
+                // noch da? Falls nicht, Originaldatei NICHT ueberschreiben.
+                if (originalSheetNames != null)
+                {
+                    List<string> missing;
+                    using (var verify = new ExcelPackage(new FileInfo(tempPath)))
+                    {
+                        var newNames = new HashSet<string>(
+                            verify.Workbook.Worksheets.Select(s => s.Name),
+                            StringComparer.OrdinalIgnoreCase);
+                        missing = originalSheetNames.Where(n => !newNames.Contains(n)).ToList();
+                    }
+
+                    if (missing.Count > 0)
+                    {
+                        File.Delete(tempPath);
+                        await DialogHelper.ShowErrorAsync(this,
+                            "Speichern abgebrochen: Beim Schreiben wären folgende Arbeitsblätter " +
+                            $"verloren gegangen:\n{string.Join(", ", missing)}\n\n" +
+                            "Die Excel-Datei wurde NICHT verändert.",
+                            "Excel-Fehler – Speichern abgebrochen");
+                        return;
+                    }
+                }
+
+                // Backup der bisherigen Datei, dann temporaere Datei uebernehmen
+                if (File.Exists(ExcelFilePath))
+                {
+                    var bakPath = Path.Combine(
+                        Path.GetDirectoryName(ExcelFilePath)!,
+                        Path.GetFileNameWithoutExtension(ExcelFilePath) + ".bak" + Path.GetExtension(ExcelFilePath));
+                    try { File.Copy(ExcelFilePath, bakPath, overwrite: true); } catch { }
+                }
+                File.Copy(tempPath, ExcelFilePath, overwrite: true);
+                File.Delete(tempPath);
+
+                if (refreshUi)
+                {
+                    LoadCumulativeScoresFromExcel();
+                    BuildCards();
+                    LoadPhotosFromFolder();
+                }
+
+                if (!silent)
+                    await DialogHelper.ShowMessageAsync(this, $"Gespeichert:\n{ExcelFilePath}", "Excel gespeichert");
+                else
+                    StatusLabel.Text = "💾 Excel auto-gespeichert";
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                await DialogHelper.ShowErrorAsync(this, $"Fehler beim Excel-Speichern:\n{ex.Message}\n\n" +
+                    "Die Excel-Datei wurde NICHT verändert.", "Excel-Fehler");
+            }
+        }
+
+        private void InitSheet(ExcelWorksheet ws)
+        {
+            ws.Column(1).Hidden = true;
+            ws.Column(2).Width = 26;
+            ws.Cells[1, 2].Value = "Schüler";
+            StyleHeader(ws.Cells[1, 2]);
+
+            // Spalte 3 = Summe der Mitarbeit je Schüler. Bestehende Dateien (Datumsspalten
+            // beginnen noch in Spalte 3) bekommen die Spalte nachträglich eingefügt.
+            if (ws.Cells[1, 3].Value?.ToString() != SumColHeader)
+            {
+                if (ws.Cells[1, 3].Value != null)
+                    ws.InsertColumn(3, 1);
+                ws.Cells[1, 3].Value = SumColHeader;
+                StyleHeader(ws.Cells[1, 3]);
+            }
+            ws.Column(3).Width = 13;
+        }
+
+        private const string SumColHeader = "∑ Mitarbeit";
+
+        private void EnsureStudentRows(ExcelWorksheet ws)
+        {
+            var existing = new Dictionary<int, int>();
+            if (ws.Dimension != null)
+                for (int r = 2; r <= ws.Dimension.End.Row; r++)
+                    if (int.TryParse(ws.Cells[r, 1].Value?.ToString(), out int id))
+                        existing[id] = r;
+
+            int next = Math.Max(2, (ws.Dimension?.End.Row ?? 1) + 1);
+            while (ws.Cells[next, 2].Value?.ToString() == "∑ Summe") next++;
+
+            foreach (var s in _students.OrderBy(x => x.LastName).ThenBy(x => x.FirstName))
+            {
+                if (_disabledStudents.Contains(s.Id)) continue;
+                if (existing.ContainsKey(s.Id)) continue;
+                ws.Cells[next, 1].Value = s.Id;
+                ws.Cells[next, 2].Value = $"{s.LastName} {s.FirstName}";
+                ws.Cells[next, 2].Style.Font.Name = "Arial";
+                ws.Cells[next, 2].Style.Font.Size = 11;
+                next++;
+            }
+        }
+
+        private int FindOrCreateDateCol(ExcelWorksheet ws, string date)
+        {
+            int last = Math.Max(ws.Dimension?.End.Column ?? 3, 3);
+            for (int c = 4; c <= last; c++)
+                if (ws.Cells[1, c].Value?.ToString() == date) return c;
+            int nc = last + 1;
+            ws.Column(nc).Width = 13;
+            ws.Cells[1, nc].Value = date;
+            StyleHeader(ws.Cells[1, nc]);
+            return nc;
+        }
+
+        private void RefreshSumRow(ExcelWorksheet ws)
+        {
+            if (ws.Dimension == null) return;
+            int last = ws.Dimension.End.Row, lcol = ws.Dimension.End.Column, sumRow = -1;
+            for (int r = 2; r <= last; r++)
+                if (ws.Cells[r, 2].Value?.ToString() == "∑ Summe") { sumRow = r; break; }
+            if (sumRow < 0) sumRow = last + 1;
+
+            ws.Cells[sumRow, 2].Value = "∑ Summe";
+            ws.Cells[sumRow, 2].Style.Font.Bold = true;
+            ws.Cells[sumRow, 2].Style.Font.Name = "Arial";
+
+            // Summe je Schüler (Spalte 3): "X" (gefehlt) ist Text und zählt in SUM als 0
+            if (lcol >= 4)
+                for (int r = 2; r < sumRow; r++)
+                {
+                    if (!int.TryParse(ws.Cells[r, 1].Value?.ToString(), out _)) continue;
+                    var sc = ws.Cells[r, 3];
+                    sc.Formula = $"=SUM({ws.Cells[r, 4].Address}:{ws.Cells[r, lcol].Address})";
+                    sc.Style.Font.Bold = true;
+                    sc.Style.Font.Name = "Arial";
+                    sc.Style.HorizontalAlignment = ExcelHorizontalAlignment.Center;
+                    sc.Style.Fill.PatternType = ExcelFillStyle.Solid;
+                    sc.Style.Fill.BackgroundColor.SetColor(System.Drawing.Color.FromArgb(227, 242, 253));
+                }
+
+            for (int c = 3; c <= lcol; c++)
+            {
+                ws.Cells[sumRow, c].Formula =
+                    $"=SUM({ws.Cells[2, c].Address}:{ws.Cells[sumRow - 1, c].Address})";
+                ws.Cells[sumRow, c].Style.Font.Bold = true;
+                ws.Cells[sumRow, c].Style.HorizontalAlignment = ExcelHorizontalAlignment.Center;
+                ws.Cells[sumRow, c].Style.Fill.PatternType = ExcelFillStyle.Solid;
+                ws.Cells[sumRow, c].Style.Fill.BackgroundColor
+                    .SetColor(System.Drawing.Color.FromArgb(227, 242, 253));
+            }
+        }
+
+        private static void StyleHeader(ExcelRange cell)
+        {
+            cell.Style.Font.Bold = true;
+            cell.Style.Font.Name = "Arial";
+            cell.Style.Font.Size = 11;
+            cell.Style.Font.Color.SetColor(System.Drawing.Color.White);
+            cell.Style.Fill.PatternType = ExcelFillStyle.Solid;
+            cell.Style.Fill.BackgroundColor.SetColor(System.Drawing.Color.FromArgb(31, 78, 121));
+            cell.Style.HorizontalAlignment = ExcelHorizontalAlignment.Center;
+            cell.Style.VerticalAlignment = ExcelVerticalAlignment.Center;
+        }
+
+        private static string SanitizeFileName(string s) =>
+            string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+        private static string PhotoFileName(StudentInfo s) =>
+            SanitizeLastName(s.LastName) + "_" + s.FirstName.Trim() + ".jpg";
+
+        private static string SanitizeLastName(string s) =>
+            string.Concat(s.Select(c =>
+                Path.GetInvalidFileNameChars().Contains(c) || c == ' ' ? '_' : c));
+    }
+}

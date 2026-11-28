@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+
+namespace Tockpit
+{
+    public partial class SettingsWindow : Window
+    {
+        private readonly AppSettings _settings;
+
+        public SettingsWindow(AppSettings settings)
+        {
+            InitializeComponent();
+            _settings = settings;
+            DataPathBox.Text = settings.DataPath;
+            PhotoPathBox.Text = settings.PhotoFolder;
+            WerkstaetteListPathBox.Text = settings.WerkstaetteListPath;
+            MoodleUrlBox.Text = settings.MoodleUrl;
+            ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
+            if (settings.Theme == "Dark")
+                ThemeDark.IsChecked = true;
+            else
+                ThemeLight.IsChecked = true;
+        }
+
+        public static string ResolvePath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return path;
+            if (Path.IsPathRooted(path)) return path;
+            var exeDir = AppDomain.CurrentDomain.BaseDirectory;
+            return Path.GetFullPath(Path.Combine(exeDir, path));
+        }
+
+        public static string MakeRelativeIfPossible(string absolutePath)
+        {
+            if (string.IsNullOrWhiteSpace(absolutePath)) return absolutePath;
+            var exeDir = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory)
+                             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var abs = Path.GetFullPath(absolutePath)
+                             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (abs.StartsWith(exeDir, StringComparison.OrdinalIgnoreCase))
+            {
+                var rel = ".\\" + abs.Substring(exeDir.Length).TrimEnd('\\', '/');
+                return rel;
+            }
+            return absolutePath.TrimEnd('\\', '/');
+        }
+
+        private async void BrowseDataPath_Click(object? sender, RoutedEventArgs e)
+        {
+            var chosen = await DialogHelper.PickFolderAsync(this, "Datenpfad waehlen", ResolvePath(DataPathBox.Text ?? ""));
+            if (chosen != null) DataPathBox.Text = MakeRelativeIfPossible(chosen);
+        }
+
+        private async void BrowsePhotoPath_Click(object? sender, RoutedEventArgs e)
+        {
+            var chosen = await DialogHelper.PickFolderAsync(this, "Foto-Basisordner waehlen", ResolvePath(PhotoPathBox.Text ?? ""));
+            if (chosen != null) PhotoPathBox.Text = MakeRelativeIfPossible(chosen);
+        }
+
+        private async void BrowseWerkstaetteList_Click(object? sender, RoutedEventArgs e)
+        {
+            var chosen = await DialogHelper.PickOpenFileAsync(this, "Werkstätten-Liste (CSV) waehlen",
+                ("CSV-Dateien", new[] { "csv" }), ("Alle Dateien", new[] { "*" }));
+            if (chosen == null) return;
+            WerkstaetteListPathBox.Text = MakeRelativeIfPossible(chosen);
+        }
+
+        private void Theme_Checked(object? sender, RoutedEventArgs e)
+        {
+            var theme = (ThemeDark?.IsChecked == true) ? "Dark" : "Light";
+            ThemeManager.Apply(theme);
+        }
+
+        private async void TestMoodleBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            var url  = (MoodleUrlBox.Text ?? "").Trim();
+            var user = _settings.Username;
+            var pass = _settings.Password;
+            if (string.IsNullOrEmpty(url))
+            {
+                MoodleTestResult.Text = "Bitte Moodle-URL eingeben.";
+                MoodleTestResult.Foreground = Brushes.OrangeRed;
+                return;
+            }
+            if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass))
+            {
+                MoodleTestResult.Text = "Kein Passwort gespeichert. Bitte 'Passwort merken' in WebUntis aktivieren.";
+                MoodleTestResult.Foreground = Brushes.OrangeRed;
+                return;
+            }
+            TestMoodleBtn.IsEnabled = false;
+            MoodleTestResult.Text = "Verbinde …";
+            MoodleTestResult.Foreground = Brushes.Gray;
+            try
+            {
+                var svc = new MoodleService();
+                await svc.LoginAsync(url, user, pass);
+                var courses = await svc.GetMyCoursesAsync();
+                MoodleTestResult.Text = $"✓ Verbindung OK — {courses.Count} Kurs(e) gefunden.";
+                MoodleTestResult.Foreground = Brushes.Green;
+            }
+            catch (Exception ex)
+            {
+                MoodleTestResult.Text = $"✗ Fehler: {ex.Message}";
+                MoodleTestResult.Foreground = Brushes.Red;
+            }
+            finally { TestMoodleBtn.IsEnabled = true; }
+        }
+
+        private void SaveBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            _settings.DataPath      = (DataPathBox.Text ?? "").Trim();
+            _settings.PhotoFolder   = (PhotoPathBox.Text ?? "").Trim();
+            _settings.WerkstaetteListPath = (WerkstaetteListPathBox.Text ?? "").Trim();
+            _settings.Theme         = (ThemeDark?.IsChecked == true) ? "Dark" : "Light";
+            _settings.MoodleUrl     = (MoodleUrlBox.Text ?? "").Trim();
+            _settings.ExcelDebugLog = ExcelDebugLogCheck.IsChecked == true;
+            Close(true);
+        }
+
+        private void CancelBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            ThemeManager.Apply(_settings.Theme);
+            Close(false);
+        }
+    }
+}

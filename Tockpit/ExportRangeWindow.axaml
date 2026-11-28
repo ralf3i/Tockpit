@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tockpit.ExportRangeWindow"
+        Title="CSV-Export" Height="230" Width="340"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="#F4F6FB">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Zeitraum für den CSV-Export" FontSize="15" FontWeight="Bold"
+                   Foreground="#1E2A4A" Margin="0,0,0,14"/>
+
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="60"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Von" VerticalAlignment="Center" FontSize="13" Foreground="#1E2A4A"/>
+            <DatePicker x:Name="FromPicker" Grid.Column="1"/>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="60"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Bis" VerticalAlignment="Center" FontSize="13" Foreground="#1E2A4A"/>
+            <DatePicker x:Name="ToPicker" Grid.Column="1"/>
+        </Grid>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelBtn" Content="Abbrechen" Classes="modern-button"
+                    Background="#8A94A8" Height="32" Padding="14,0" Margin="0,0,8,0"
+                    Click="CancelBtn_Click"/>
+            <Button x:Name="OkBtn" Content="Exportieren..." Classes="modern-button"
+                    Height="32" Padding="14,0" Click="OkBtn_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
