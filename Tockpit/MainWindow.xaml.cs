@@ -183,7 +183,34 @@ namespace Tockpit
 
             if (_settings.WindowWidth >= MinWidth) Width = _settings.WindowWidth;
             if (_settings.WindowHeight >= MinHeight) Height = _settings.WindowHeight;
+            RestoreWindowPosition();
             if (_settings.WindowState == "Maximized") WindowState = WindowState.Maximized;
+        }
+
+        // Letzte Position im Normalzustand (beim Maximieren nicht überschreiben).
+        private PixelPoint? _lastNormalPosition;
+
+        // Gespeicherte Fensterposition wiederherstellen – aber nur, wenn die Titelleiste dort
+        // auf einem aktuell angeschlossenen Bildschirm liegt (z. B. zweiter Monitor abgesteckt).
+        // Sonst bleibt es beim Zentrieren (WindowStartupLocation="CenterScreen").
+        private void RestoreWindowPosition()
+        {
+            PositionChanged += (_, e) =>
+            {
+                if (WindowState == WindowState.Normal) _lastNormalPosition = e.Point;
+            };
+            if (_settings.WindowX is not int x || _settings.WindowY is not int y) return;
+            try
+            {
+                // Punkt in der Titelleiste, etwas eingerückt – der muss sichtbar und greifbar sein.
+                var probe = new PixelPoint(x + 100, y + 15);
+                var screens = Screens?.All;
+                if (screens == null || !screens.Any(s => s.WorkingArea.Contains(probe))) return;
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Position = new PixelPoint(x, y);
+                _lastNormalPosition = Position;
+            }
+            catch { }
         }
 
         private void SaveSettings()
@@ -194,6 +221,12 @@ namespace Tockpit
                 {
                     _settings.WindowWidth = Width;
                     _settings.WindowHeight = Height;
+                }
+                if (WindowState == WindowState.Normal) _lastNormalPosition = Position;
+                if (_lastNormalPosition is { } pos)
+                {
+                    _settings.WindowX = pos.X;
+                    _settings.WindowY = pos.Y;
                 }
                 _settings.WindowState = WindowState == WindowState.Maximized ? "Maximized" : "Normal";
                 Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
@@ -258,6 +291,7 @@ namespace Tockpit
                 return;
             }
             var win = new MoodleWindow(_moodle, _settings, webUntis: _service);
+            WindowPlacement.Attach(win, "Moodle", this);
             win.Show(this);
         }
 
@@ -310,6 +344,7 @@ namespace Tockpit
         private void OpenMoodleForLesson(MoodleCourse course, string? excelPath = null)
         {
             var win = new MoodleWindow(_moodle, _settings, course, excelPath, webUntis: _service);
+            WindowPlacement.Attach(win, "Moodle", this);
             win.Show(this);
         }
 
@@ -1492,6 +1527,7 @@ namespace Tockpit
             var history = GetTopicHistoryForLesson(lesson);
             _lehrstoffWindow?.Close();
             _lehrstoffWindow = new LehrstoffWindow(subject, classNames, history, _service);
+            WindowPlacement.Attach(_lehrstoffWindow, "Lehrstoff", this);
             _lehrstoffWindow.Show(this);
         }
 
@@ -1585,6 +1621,7 @@ namespace Tockpit
                 _currentExams = exams;
                 Dispatcher.UIThread.Invoke(() => BuildTimetable(_lastLoadedLessons, _currentWeekStart));
             };
+            WindowPlacement.Attach(_examCalendarWindow, "Pruefungskalender", this);
             _examCalendarWindow.Show(this);
         }
 
@@ -1595,6 +1632,7 @@ namespace Tockpit
             { _timetableBrowserWindow.Activate(); return; }
             _timetableBrowserWindow = new TimetableBrowserWindow(_service, _werkstaetteDirectory);
             _timetableBrowserWindow.Closed += (_, _) => _timetableBrowserWindow = null;
+            WindowPlacement.Attach(_timetableBrowserWindow, "Stundenplaene", this);
             _timetableBrowserWindow.Show(this);
         }
 
@@ -1706,6 +1744,7 @@ namespace Tockpit
             globalPhotoFolder: GlobalPhotoFolder, dataDir: DataDir);
             win.Closed += (s, e) => _seatingWindows.Remove(key);
             _seatingWindows[key] = win;
+            WindowPlacement.Attach(win, "Sitzplan", this);
             win.Show();
         }
 
@@ -1847,6 +1886,8 @@ namespace Tockpit
         public string Theme { get; set; } = "Light";
         public double WindowWidth { get; set; } = 1200;
         public double WindowHeight { get; set; } = 820;
+        public int? WindowX { get; set; }   // Fensterposition in Bildschirm-Pixeln; null = zentrieren
+        public int? WindowY { get; set; }
         public string WindowState { get; set; } = "Normal";
 
         // Moodle
