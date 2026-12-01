@@ -10,20 +10,21 @@ namespace Tockpit
     {
         // true = Datei ist beschreibbar (oder existiert noch nicht) → Operation darf starten.
         // false = Benutzer hat abgebrochen.
-        public static async Task<bool> EnsureWritableAsync(string? path, Window owner, string cancelHint = "")
+        public static async Task<bool> EnsureWritableAsync(string? path, Window owner)
         {
-            if (string.IsNullOrEmpty(path)) return true;
-
-            while (File.Exists(path) && IsLocked(path))
+            while (IsOpen(path))
             {
                 var text = $"Die Excel-Datei ist noch geöffnet:\n{path}\n\n" +
-                           "Bitte in Excel schließen und dann auf \"OK\" klicken." +
-                           (string.IsNullOrEmpty(cancelHint) ? "" : $"\n\n{cancelHint}");
+                           "Bitte in Excel schließen und dann auf \"OK\" klicken.";
                 var ok = await DialogHelper.ShowOkCancelAsync(owner, text, "Excel-Datei ist geöffnet");
                 if (!ok) return false;
             }
             return true;
         }
+
+        // true = Datei existiert und ist gerade (z. B. in Excel) geöffnet.
+        public static bool IsOpen(string? path) =>
+            !string.IsNullOrEmpty(path) && File.Exists(path) && IsLocked(path);
 
         private static bool IsLocked(string path)
         {

@@ -230,12 +230,16 @@ namespace Tockpit
                 Close();
                 return;
             }
-            if (!await ExcelFileGuard.EnsureWritableAsync(ExcelFilePath, this,
-                    "Abbrechen = Fenster bleibt geöffnet (sonst gehen die Bewertungen verloren)."))
+            var excelOpen = ExcelFileGuard.IsOpen(ExcelFilePath);
+            if (excelOpen && !await DialogHelper.ShowOkCancelAsync(this,
+                    $"Die Excel-Datei ist geöffnet:\n{ExcelFilePath}\n\n" +
+                    "Die Änderungen können nicht gespeichert werden.\n\n" +
+                    "OK = Änderungen verwerfen und schließen\nAbbrechen = Fenster bleibt offen",
+                    "Excel ist geöffnet"))
                 return;
             SavePositions();
             try { File.WriteAllText(ExcelPathFile, ExcelFilePath); } catch { }
-            await SaveXlsxAsync(silent: true, refreshUi: false);
+            if (!excelOpen) await SaveXlsxAsync(silent: true, refreshUi: false);
             _forceClose = true;
             Close();
         }
