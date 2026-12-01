@@ -130,7 +130,11 @@ namespace Tockpit
 
             ThemeManager.ThemeChanged += OnThemeChanged;
             Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
-            Opened += (_, _) => LoadPhotosFromFolder();
+            Opened += async (_, _) =>
+            {
+                LoadPhotosFromFolder();
+                await FetchMissingPhotosAsync();
+            };
         }
 
         private void OnThemeChanged()
@@ -333,42 +337,50 @@ namespace Tockpit
 
         private void Log(string msg) => _photoLog.Add(msg);
 
-        // Hinweis: aktuell in keiner XAML an einen Button gebunden (auch im WPF-Original nicht
-        // verdrahtet) - unverändert als erreichbare Methode übernommen, nicht gelöscht.
-        private async void FetchApiBtn_Click(object? sender, RoutedEventArgs e)
+        // Schüler ohne WebUntis-Foto (weißer Avatar) – pro Programmlauf nur einmal nachfragen.
+        private static readonly HashSet<int> _noWebUntisPhoto = new();
+
+        // Fehlende Fotos (keine Datei oder nur leerer Platzhalter) beim Öffnen automatisch von
+        // WebUntis holen und in den Klassen-Fotoordner legen. Vorhandene Fotos bleiben unberührt.
+        private async Task FetchMissingPhotosAsync()
         {
             var folder = (PhotoFolderBox.Text ?? "").Trim();
             if (string.IsNullOrEmpty(folder)) folder = _globalPhotoFolder;
-            if (string.IsNullOrEmpty(folder))
-            {
-                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst einen Foto-Ordner in der Hauptansicht einstellen.",
-                    "Kein Foto-Ordner", DialogIcon.Warning);
-                return;
-            }
+            if (string.IsNullOrEmpty(folder)) return;
             var classDir = Path.Combine(folder, _className);
+
+            var missing = _students.Where(s =>
+            {
+                if (_noWebUntisPhoto.Contains(s.Id)) return false;
+                var dest = Path.Combine(classDir, PhotoFileName(s));
+                return !File.Exists(dest) || new FileInfo(dest).Length <= 100;
+            }).ToList();
+            if (missing.Count == 0) return;
+
             try { Directory.CreateDirectory(classDir); }
-            catch (Exception ex) { await DialogHelper.ShowErrorAsync(this, ex.Message); return; }
+            catch { return; }
 
-            StatusLabel.Text = "⏳ Hole Fotos von API...";
-            _photoLog.Add($"=== API-Download: {DateTime.Now:HH:mm:ss} ===");
+            StatusLabel.Text = $"⏳ Hole {missing.Count} Fotos von WebUntis...";
+            _photoLog.Add($"=== WebUntis-Download: {DateTime.Now:HH:mm:ss} ===");
 
-            int ok = 0, skip = 0, fail = 0;
+            int ok = 0, fail = 0;
             var sem = new SemaphoreSlim(4);
             var lck = new object();
 
-            await Task.WhenAll(_students.Select(async student =>
+            await Task.WhenAll(missing.Select(async student =>
             {
                 await sem.WaitAsync();
                 try
                 {
                     var fileName = PhotoFileName(student);
-                    var dest = Path.Combine(classDir, fileName);
-                    if (File.Exists(dest) && new FileInfo(dest).Length > 100)
-                    { Log($"⏭ Vorhanden: {fileName}"); lock (lck) skip++; return; }
-
                     var (bmp, rawBytes, detail) = await _service.GetStudentPhotoDetailedAsync(student.Id);
-                    if (bmp == null || rawBytes == null) { Log($"   ⚠ {detail}"); lock (lck) fail++; return; }
-                    File.WriteAllBytes(dest, rawBytes);
+                    if (bmp == null || rawBytes == null)
+                    {
+                        Log($"   ⚠ {fileName}: {detail}");
+                        lock (lck) { fail++; _noWebUntisPhoto.Add(student.Id); }
+                        return;
+                    }
+                    File.WriteAllBytes(Path.Combine(classDir, fileName), rawBytes);
                     Log($"   ✅ {fileName}  ({detail})");
                     lock (lck) ok++;
                 }
@@ -376,8 +388,8 @@ namespace Tockpit
                 finally { sem.Release(); }
             }));
 
-            StatusLabel.Text = $"API: {ok} neu · {skip} vorhanden · {fail} n. verfügbar";
-            if (ok > 0) LoadPhotosFromFolder();
+            LoadPhotosFromFolder();
+            if (fail > 0) StatusLabel.Text += $"  · {fail} ohne WebUntis-Foto";
         }
 
         // ── Score persistence ─────────────────────────────────────────────────
