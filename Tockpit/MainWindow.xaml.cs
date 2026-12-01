@@ -1379,7 +1379,10 @@ namespace Tockpit
                 // nicht nur bei einer kurzen zeitlichen Lücke (<= 20 Min.).
                 bool consecutivePeriods = prevNr.HasValue && nextNr.HasValue && nextNr == prevNr + 1;
                 bool adjacent = (gap >= 0 && gap <= 20) || consecutivePeriods;
-                if (sameSubject && sameClass && adjacent)
+                // Halb ausgefallene Doppelstunde: entfallene und stattfindende Hälfte NICHT
+                // zusammenfassen, sonst bestimmt die erste Hälfte den Status der ganzen Karte.
+                bool sameCancelState = prev.IsCancelled == next.IsCancelled;
+                if (sameSubject && sameClass && adjacent && sameCancelState)
                     current.Add(next);
                 else { groups.Add(current); current = new List<WebUntisLesson> { next }; }
             }

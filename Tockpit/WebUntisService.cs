@@ -516,7 +516,10 @@ namespace Tockpit
                         Date = Ymd(se["startDateTime"]?.ToString()),
                         StartTime = Hhmm(se["startDateTime"]?.ToString()),
                         EndTime = Hhmm(se["endDateTime"]?.ToString()),
-                        Code = template.Code,
+                        // Einzelperiode kann eigenen Status haben (z. B. nur 2. Hälfte entfällt)
+                        Code = se["status"]?.ToString() is { Length: > 0 } st
+                            ? (st == "CANCELLED" ? 1 : st == "TAKING_PLACE" ? 0 : 2)
+                            : template.Code,
                         LessonType = template.LessonType,
                         Subjects = template.Subjects, Teachers = template.Teachers,
                         Rooms = template.Rooms, Classes = template.Classes
