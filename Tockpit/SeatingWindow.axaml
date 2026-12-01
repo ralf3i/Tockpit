@@ -49,7 +49,14 @@
                     <TextBlock x:Name="StatusLabel" Foreground="#FFB74D" FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,0,0" Grid.Row="1">
-                    <Button x:Name="ResetBtn"    Content="↺ Alle Bewertungen Reset"    Classes="tb" Background="#5C4A1E" Click="ResetBtn_Click"/>
+                    <Button x:Name="ResetBtn" Content="↺ Reset ▾" Classes="tb" Background="#5C4A1E">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuItem Header="⊞ Kartenpositionen zurücksetzen" Click="ResetPositions_Click"/>
+                                <MenuItem Header="↺ Heutige Bewertungen zurücksetzen" Click="ResetScores_Click"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button x:Name="SaveXlsxBtn" Content="📊 Excel speichern" Classes="tb" Background="#2E7D32" Margin="15,0,5,0" Click="SaveXlsxBtn_Click"/>
                     <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="0,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"/>
                     <!-- Zoom-Steuerung -->

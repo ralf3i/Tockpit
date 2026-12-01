@@ -982,9 +982,22 @@ namespace Tockpit
         { _zoomLevel = 1.0; SaveZoom(); BuildCards(); LoadPhotosFromFolder(); }
 
         // ── Toolbar ───────────────────────────────────────────────────────────
-        private async void ResetBtn_Click(object? sender, RoutedEventArgs e)
+        // Reset ▾ → Kartenpositionen: alle Karten zurück ins Standardraster
+        private async void ResetPositions_Click(object? sender, RoutedEventArgs e)
         {
-            if (!await DialogHelper.ShowConfirmAsync(this, "Alle Mitarbeitswerte auf 0?", "Reset")) return;
+            if (!await DialogHelper.ShowConfirmAsync(this,
+                    "Alle Schülerkarten wieder im Standardraster anordnen?\nDie aktuelle Sitzordnung dieser Stunde geht verloren.",
+                    "Kartenpositionen zurücksetzen")) return;
+            _positions.Clear();
+            try { SavePositions(); } catch { }
+            BuildCards();
+            LoadPhotosFromFolder();
+        }
+
+        // Reset ▾ → Heutige Bewertungen: alle Mitarbeitswerte dieser Stunde auf 0
+        private async void ResetScores_Click(object? sender, RoutedEventArgs e)
+        {
+            if (!await DialogHelper.ShowConfirmAsync(this, "Alle heutigen Mitarbeitswerte auf 0?", "Heutige Bewertungen zurücksetzen")) return;
             foreach (var s in _students) { _scores[s.Id] = 0; RefreshScoreLabel(s.Id); }
         }
 
@@ -994,7 +1007,7 @@ namespace Tockpit
         {
             if (string.IsNullOrEmpty(ExcelFilePath))
             {
-                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst einen Excel-Pfad über '📁 Ordner' oder '📄 Datei' setzen.",
+                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst einen Excel-Pfad über '✨' (Auto) oder '📄 Datei' setzen.",
                     "Kein Pfad");
                 return;
             }
