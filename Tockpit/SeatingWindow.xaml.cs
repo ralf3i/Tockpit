@@ -135,6 +135,17 @@ namespace Tockpit
                 LoadPhotosFromFolder();
                 await FetchMissingPhotosAsync();
             };
+
+            // ⌘F (Mac) bzw. Strg+F (Windows/Linux): Fokus ins Suchfeld
+            AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Key == Key.F && (e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+                {
+                    SearchBox.Focus();
+                    SearchBox.SelectAll();
+                    e.Handled = true;
+                }
+            }, RoutingStrategies.Tunnel);
         }
 
         private void OnThemeChanged()
@@ -515,6 +526,47 @@ namespace Tockpit
                 Canvas.SetTop(card, pos.Y);
                 SeatingCanvas.Children.Add(card);
             }
+            _baseOpacity.Clear();
+            ApplySearch(scrollToFirst: false);
+        }
+
+        // ── Schülersuche ──────────────────────────────────────────────────────
+        // Nicht passende Karten werden abgeblendet; Groß-/Kleinschreibung und Akzente egal
+        // ("bozn" findet "Božnik"). Enter springt zum ersten Treffer, Esc leert das Feld.
+        private readonly Dictionary<int, double> _baseOpacity = new();
+
+        private void SearchBox_TextChanged(object? sender, TextChangedEventArgs e) => ApplySearch(scrollToFirst: true);
+
+        private void SearchBox_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape) { SearchBox.Text = ""; e.Handled = true; }
+            else if (e.Key == Key.Enter) { ApplySearch(scrollToFirst: true); e.Handled = true; }
+        }
+
+        private void ApplySearch(bool scrollToFirst)
+        {
+            var query = (SearchBox.Text ?? "").Trim();
+            var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+            const System.Globalization.CompareOptions opts =
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+            AvBorder? firstMatch = null;
+
+            foreach (var card in SeatingCanvas.Children.OfType<AvBorder>())
+            {
+                if (card.Tag is not int id) continue;
+                var student = _students.FirstOrDefault(s => s.Id == id);
+                if (student == null) continue;
+                if (!_baseOpacity.TryGetValue(id, out var baseOpacity))
+                    _baseOpacity[id] = baseOpacity = card.Opacity;
+
+                bool match = query.Length == 0
+                    || compare.IndexOf($"{student.LastName} {student.FirstName}", query, opts) >= 0
+                    || compare.IndexOf($"{student.FirstName} {student.LastName}", query, opts) >= 0;
+                card.Opacity = match ? baseOpacity : baseOpacity * 0.2;
+                if (match && query.Length > 0) firstMatch ??= card;
+            }
+
+            if (scrollToFirst) firstMatch?.BringIntoView();
         }
 
         private AvBorder CreateCard(StudentInfo student)

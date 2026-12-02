@@ -85,14 +85,16 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="📊 Excel:" Foreground="{DynamicResource SW_LabelFg}"
                            FontSize="11" FontFamily="Segoe UI"
                            VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox x:Name="ExcelPathBox" Grid.Column="1"
+                <TextBox x:Name="ExcelPathBox" Grid.Column="1" Width="440"
                          FontSize="11" FontFamily="Consolas"
                          Background="{DynamicResource SW_ExcelInputBg}"
                          Foreground="{DynamicResource SW_ExcelInputFg}"
@@ -107,6 +109,10 @@
                         Classes="tb" Background="#2E75B6"
                         Margin="0,0,0,0" Padding="10,3" Click="BrowseExcelBtn_Click"
                         ToolTip.Tip="Bestehende oder neue Excel-Datei direkt wählen"/>
+                <TextBox x:Name="SearchBox" Grid.Column="4" Width="200" Margin="16,0,0,0" VerticalAlignment="Center"
+                         FontSize="11" Padding="8,3" Watermark="🔍 Schüler suchen"
+                         TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
+                         ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren"/>
             </Grid>
         </Border>
 
