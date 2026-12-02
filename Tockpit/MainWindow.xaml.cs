@@ -1751,7 +1751,8 @@ namespace Tockpit
             win.Closed += (s, e) => _seatingWindows.Remove(key);
             _seatingWindows[key] = win;
             WindowPlacement.Attach(win, "Sitzplan", this);
-            win.Show();
+            // modal (wie ShowModal): Hauptfenster ist gesperrt, bis der Sitzplan geschlossen ist
+            _ = win.ShowDialog(this);
         }
 
         private async Task OpenStudentPanelAsync(List<WebUntisLesson> lessonGroup, bool showPanel = false)
