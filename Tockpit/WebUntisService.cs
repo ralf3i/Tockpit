@@ -1681,7 +1681,10 @@ namespace Tockpit
         }
 
         // ── Photo ─────────────────────────────────────────────────────────────
-        private const int WhiteAvatarMaxBytes = 8700;
+        // Ohne hinterlegtes Foto liefert image.do (useWhiteAvatarDefault=true) eine LEERE Antwort
+        // (0 Byte, geprüft 2026-12). Echte Fotos können sehr klein sein (7–9 KB), daher kein
+        // Größen-Schwellwert, sondern nur "leer = kein Foto".
+        private static bool HasNoPhoto(byte[] bytes) => bytes.Length == 0;
 
         public async Task<Bitmap?> GetStudentPhotoAsync(int studentId)
         {
@@ -1700,7 +1703,7 @@ namespace Tockpit
                     if (r.IsSuccessStatusCode)
                     {
                         var bytes = await r.Content.ReadAsByteArrayAsync();
-                        if (bytes.Length > WhiteAvatarMaxBytes)
+                        if (!HasNoPhoto(bytes))
                         {
                             img = ToBitmap(bytes);
                             if (img != null) SavePhotoToDisk(studentId, bytes);
@@ -1730,8 +1733,8 @@ namespace Tockpit
                 var ct = r.Content.Headers.ContentType?.MediaType ?? "?";
                 var bytes = await r.Content.ReadAsByteArrayAsync();
                 if (!ct.StartsWith("image/")) return (null, null, $"Content-Type={ct}");
-                if (bytes.Length <= WhiteAvatarMaxBytes)
-                    return (null, null, $"Weißer Avatar-Platzhalter ({bytes.Length} Bytes) — kein echtes Foto hinterlegt");
+                if (HasNoPhoto(bytes))
+                    return (null, null, "Kein Foto in WebUntis hinterlegt");
                 var bmp = ToBitmap(bytes);
                 if (bmp == null) return (null, null, "Decode-Fehler");
                 SavePhotoToDisk(studentId, bytes);
