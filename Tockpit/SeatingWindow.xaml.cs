@@ -34,6 +34,8 @@ namespace Tockpit
 
         private readonly Dictionary<int, int> _scores = new();
         private readonly Dictionary<int, int> _cumulativeScores = new();
+        // Anzahl Stunden mit Bewertung (Zahl in der Zelle, auch 0; ohne leere Zellen und "X")
+        private readonly Dictionary<int, int> _ratingCounts = new();
         // Anzahl aller "+" bzw. "−" je Schüler aus FRÜHEREN Stunden (ohne heutige Spalte);
         // die heutigen kommen live über CountGiven dazu.
         private readonly Dictionary<int, int> _pastPlus = new();
@@ -507,6 +509,7 @@ namespace Tockpit
         private void LoadCumulativeScoresFromExcel()
         {
             _cumulativeScores.Clear();
+            _ratingCounts.Clear();
             _pastPlus.Clear();
             _pastMinus.Clear();
             var path = ExcelFilePath;
@@ -523,17 +526,19 @@ namespace Tockpit
                 for (int row = 2; row <= lastRow; row++)
                 {
                     if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
-                    int sum = 0, plus = 0, minus = 0;
+                    int sum = 0, plus = 0, minus = 0, count = 0;
                     for (int c = 4; c <= lastCol; c++)
                     {
                         var raw = ws.Cells[row, c].Value;
                         if (raw == null || !double.TryParse(raw.ToString(), out double d)) continue;
                         sum += (int)d;
+                        count++;
                         if ((ws.Cells[1, c].Value?.ToString() ?? "") == _dateStr) continue;
                         var (p, m) = CountPlusMinus((int)d, ws.Cells[row, c].Comment?.Text);
                         plus += p; minus += m;
                     }
                     _cumulativeScores[sid] = sum;
+                    _ratingCounts[sid] = count;
                     _pastPlus[sid] = plus;
                     _pastMinus[sid] = minus;
                 }
@@ -698,7 +703,9 @@ namespace Tockpit
                 Tag = student.Id,
                 BoxShadow = BoxShadows.Parse("2 3 14 0 #8C000000"),
             };
-            ToolTip.SetTip(card, $"Gesamt-Mitarbeit: {cumulative.ToString("+0;-0;0")}");
+            int ratings = _ratingCounts.GetValueOrDefault(student.Id);
+            ToolTip.SetTip(card, $"Gesamt-Mitarbeit: {cumulative.ToString("+0;-0;0")} " +
+                                 $"({ratings} {(ratings == 1 ? "Bewertung" : "Bewertungen")})");
 
             var outer = new Grid();
             outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(112) });
