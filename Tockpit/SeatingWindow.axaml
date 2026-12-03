@@ -89,6 +89,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="📊 Excel:" Foreground="{DynamicResource SW_LabelFg}"
@@ -113,11 +114,25 @@
                          FontSize="11" Padding="8,3" Watermark="🔍 Schüler suchen"
                          TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
                          ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren"/>
+                <!-- Leiste ist immer dunkel: Checkboxen im dunklen Fluent-Schema, sonst werden Text/Haken
+                     bei Hover und angehakt dunkel und sind kaum lesbar -->
+                <ThemeVariantScope Grid.Column="5" RequestedThemeVariant="Dark" Margin="16,0,0,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <CheckBox x:Name="HideAbsentCheck" Content="Abwesende ausblenden" FontSize="11"
+                              Foreground="{DynamicResource SW_LabelFg}" Margin="0,0,14,0"
+                              IsCheckedChanged="ViewOption_Changed"
+                              ToolTip.Tip="Karten abwesender Schüler nicht anzeigen – nur bei „Automatisch anordnen“ (wird je Klasse gemerkt)"/>
+                    <CheckBox x:Name="AutoArrangeCheck" Content="Automatisch anordnen" FontSize="11"
+                              Foreground="{DynamicResource SW_LabelFg}"
+                              IsCheckedChanged="ViewOption_Changed"
+                              ToolTip.Tip="Karten alphabetisch auf den verfügbaren Platz verteilen. Verschieben ist dann gesperrt, Positionen werden nicht gespeichert (wird je Klasse gemerkt)."/>
+                </StackPanel>
+                </ThemeVariantScope>
             </Grid>
         </Border>
 
         <!-- Canvas -->
-        <ScrollViewer Grid.Row="3"
+        <ScrollViewer x:Name="CanvasScroll" Grid.Row="3"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto">
             <LayoutTransformControl x:Name="ZoomHost">

@@ -89,6 +89,15 @@ namespace Tockpit
 
         private HashSet<int> _disabledStudents = new();
 
+        // Ansicht je Klasse (Checkboxen in der Excel-Leiste)
+        private string ViewFile => Path.Combine(SeatingDir, SanitizeFileName(_className) + "_view.json");
+        private class ViewOptions { public bool AutoArrange = true; public bool HideAbsent = false; }
+        private ViewOptions _view = new();
+        private bool _loadingView;
+        private readonly Avalonia.Threading.DispatcherTimer _relayoutTimer =
+            new() { Interval = TimeSpan.FromMilliseconds(200) };
+        private const double CardW = 150, CardH = 204;
+
         public string ExcelFilePath
         {
             get => (ExcelPathBox.Text ?? "").Trim();
@@ -145,6 +154,7 @@ namespace Tockpit
 
             LoadPositions();
             LoadDisabled();
+            LoadView();
             LoadScoresFromExcel();
             LoadCumulativeScoresFromExcel();
             LoadZoom();
@@ -152,6 +162,10 @@ namespace Tockpit
 
             ThemeManager.ThemeChanged += OnThemeChanged;
             Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
+            // Automatisch anordnen: bei Größenänderung neu verteilen (entprellt)
+            _relayoutTimer.Tick += (_, _) => { _relayoutTimer.Stop(); BuildCards(); LoadPhotosFromFolder(); };
+            CanvasScroll.SizeChanged += (_, _) => { if (_view.AutoArrange) { _relayoutTimer.Stop(); _relayoutTimer.Start(); } };
+
             Opened += async (_, _) =>
             {
                 LoadPhotosFromFolder();
@@ -198,6 +212,38 @@ namespace Tockpit
                     JsonConvert.SerializeObject(_disabledStudents.ToList()));
             }
             catch { }
+        }
+
+        private void LoadView()
+        {
+            try
+            {
+                if (File.Exists(ViewFile))
+                    _view = JsonConvert.DeserializeObject<ViewOptions>(File.ReadAllText(ViewFile)) ?? new();
+            }
+            catch { _view = new(); }
+            _loadingView = true;
+            AutoArrangeCheck.IsChecked = _view.AutoArrange;
+            HideAbsentCheck.IsChecked = _view.HideAbsent;
+            HideAbsentCheck.IsEnabled = _view.AutoArrange;
+            _loadingView = false;
+        }
+
+        private void SaveView()
+        {
+            try { File.WriteAllText(ViewFile, JsonConvert.SerializeObject(_view)); } catch { }
+        }
+
+        private void ViewOption_Changed(object? sender, RoutedEventArgs e)
+        {
+            if (_loadingView) return;
+            _view.AutoArrange = AutoArrangeCheck.IsChecked == true;
+            _view.HideAbsent = HideAbsentCheck.IsChecked == true;
+            // Ausblenden nur beim automatischen Anordnen – im fixen Sitzplan entstünden Lücken
+            HideAbsentCheck.IsEnabled = _view.AutoArrange;
+            SaveView();
+            BuildCards();
+            LoadPhotosFromFolder();
         }
 
         // ── Excel-Pfad: automatisch aus der Namensmaske (Einstellungen) ───────
@@ -252,7 +298,7 @@ namespace Tockpit
                     "Fenster trotzdem schließen?",
                     "Kein Excel-Pfad – Daten gehen verloren", DialogIcon.Warning);
                 if (!closeAnyway) return;
-                SavePositions();
+                if (!_view.AutoArrange) SavePositions();
                 _forceClose = true;
                 Close();
                 return;
@@ -264,7 +310,7 @@ namespace Tockpit
                     "OK = Änderungen verwerfen und schließen\nAbbrechen = Fenster bleibt offen",
                     "Excel ist geöffnet"))
                 return;
-            SavePositions();
+            if (!_view.AutoArrange) SavePositions();
             try { File.WriteAllText(ExcelPathFile, ExcelFilePath); } catch { }
             if (!excelOpen) await SaveXlsxAsync(silent: true, refreshUi: false);
             _forceClose = true;
@@ -520,6 +566,44 @@ namespace Tockpit
         private class SerPoint { public double X; public double Y; }
 
         // ── Build cards ───────────────────────────────────────────────────────
+        // Automatisch anordnen: Karten (alphabetisch, Abwesende ggf. ausgeblendet) zeilenweise ab links oben,
+        // so viele Spalten, wie in den sichtbaren Bereich passen. Canvas mindestens so groß wie der sichtbare Bereich.
+        private Dictionary<int, Point> AutoLayout()
+        {
+            const double gx = 20, gy = 20;
+            var visible = _students.Where(st => !(_view.HideAbsent && st.IsAbsent)).ToList();
+            double w = Math.Max(CardW + 2 * gx, (CanvasScroll.Bounds.Width - 2) / _zoomLevel);
+            double h = Math.Max(CardH + 2 * gy, (CanvasScroll.Bounds.Height - 2) / _zoomLevel);
+            int n = Math.Max(1, visible.Count);
+            int cols = Math.Clamp((int)Math.Floor((w - gx) / (CardW + gx)), 1, n);
+            int rows = (int)Math.Ceiling(n / (double)cols);
+
+            SeatingCanvas.Width = Math.Max(w, cols * CardW + (cols + 1) * gx);
+            SeatingCanvas.Height = Math.Max(h, rows * CardH + (rows + 1) * gy);
+
+            var result = new Dictionary<int, Point>();
+            int i = 0;
+            foreach (var st in visible.OrderBy(x => x.LastName).ThenBy(x => x.FirstName))
+            {
+                int c = i % cols, r = i / cols;
+                result[st.Id] = new Point(gx + c * (CardW + gx), gy + r * (CardH + gy));
+                i++;
+            }
+            return result;
+        }
+
+        // Fixer Sitzplan: alle Karten an der gespeicherten Position, sonst im Standardraster
+        private Dictionary<int, Point> FixedLayout()
+        {
+            SeatingCanvas.Width = 1600;
+            SeatingCanvas.Height = 1800;
+            int cols = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(_students.Count)));
+            return _students.Select((st, i) => (st.Id, Pos: _positions.TryGetValue(st.Id, out var saved)
+                    ? saved
+                    : new Point(30 + (i % cols) * 170, 30 + (i / cols) * 230)))
+                .ToDictionary(x => x.Id, x => x.Pos);
+        }
+
         private void BuildCards()
         {
             SeatingCanvas.Children.Clear();
@@ -534,7 +618,6 @@ namespace Tockpit
 
             ZoomHost.LayoutTransform = new ScaleTransform(_zoomLevel, _zoomLevel);
             if (ZoomLabel != null) ZoomLabel.Text = $"{(int)Math.Round(_zoomLevel * 100)} %";
-            DrawGrid();
             SeatingCanvas.PointerPressed -= Canvas_PointerPressed;
             SeatingCanvas.PointerPressed += Canvas_PointerPressed;
             SeatingCanvas.PointerMoved -= Canvas_PointerMoved;
@@ -542,15 +625,14 @@ namespace Tockpit
             SeatingCanvas.PointerReleased -= Canvas_PointerReleased;
             SeatingCanvas.PointerReleased += Canvas_PointerReleased;
 
-            int cols = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(_students.Count)));
-            int idx = 0;
+            var layout = _view.AutoArrange ? AutoLayout() : FixedLayout();
+            DrawGrid();   // erst nach dem Festlegen der Canvas-Größe
+
             foreach (var student in _students)
             {
-                var pos = _positions.TryGetValue(student.Id, out var saved)
-                    ? saved
-                    : new Point(30 + (idx % cols) * 170, 30 + (idx / cols) * 230);
-                idx++;
+                if (!layout.TryGetValue(student.Id, out var pos)) continue;   // ausgeblendet
                 var card = CreateCard(student);
+                if (_view.AutoArrange) card.Cursor = new Cursor(StandardCursorType.Arrow);
                 Canvas.SetLeft(card, pos.X);
                 Canvas.SetTop(card, pos.Y);
                 SeatingCanvas.Children.Add(card);
@@ -1040,6 +1122,7 @@ namespace Tockpit
             }
             if (!_selectedCards.Contains(sid))
             { _selectedCards.Clear(); _selectedCards.Add(sid); HighlightSelection(); }
+            if (_view.AutoArrange) { e.Handled = true; return; }   // automatisch angeordnet: kein Verschieben
             _dragCard = card;
             _dragOffset = e.GetPosition(card);
             _groupDragStart = e.GetPosition(SeatingCanvas);
