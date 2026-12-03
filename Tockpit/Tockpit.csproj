@@ -9,6 +9,13 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Webserver (Kestrel) für den Handy-Zugriff, siehe MobileServer.cs -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Mobile/mobile.html" LogicalName="Tockpit.mobile.html" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="app.ico" />
     <AvaloniaResource Include="app.ico" />
   </ItemGroup>
@@ -22,6 +29,7 @@
     <PackageReference Include="Avalonia.Diagnostics" Version="11.3.12" Condition="'$(Configuration)' == 'Debug'" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="EPPlus" Version="7.3.2" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <!-- DPAPI für die verschlüsselte Passwort-Ablage unter Windows (siehe SecretStore.cs) -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
     <!-- Transitive Avalonia-Abhaengigkeiten mit bekannten Sicherheitsluecken auf gepatchte Versionen anheben -->

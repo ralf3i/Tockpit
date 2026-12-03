@@ -25,6 +25,8 @@ namespace Tockpit
             PlusReasonsBox.Text = string.Join("\n", settings.PlusReasons);
             MinusReasonsBox.Text = string.Join("\n", settings.MinusReasons);
             ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
+            MobileEnabledCheck.IsChecked = settings.MobileEnabled;
+            MobilePortBox.Text = settings.MobilePort.ToString();
             if (settings.Theme == "Dark")
                 ThemeDark.IsChecked = true;
             else
@@ -125,9 +127,18 @@ namespace Tockpit
             _settings.Theme        = (ThemeDark?.IsChecked == true) ? "Dark" : "Light";
             _settings.MoodleUrl     = (MoodleUrlBox.Text ?? "").Trim();
             _settings.ExcelDebugLog = ExcelDebugLogCheck.IsChecked == true;
+            _settings.MobileEnabled = MobileEnabledCheck.IsChecked == true;
+            if (int.TryParse(MobilePortBox.Text, out int port) && port is >= 1024 and <= 65535)
+                _settings.MobilePort = port;
             _settings.PlusReasons   = ReasonLines(PlusReasonsBox.Text);
             _settings.MinusReasons  = ReasonLines(MinusReasonsBox.Text);
             Close(true);
+        }
+
+        private void RenewMobileToken_Click(object? sender, RoutedEventArgs e)
+        {
+            _settings.MobileToken = MobileServer.NewToken();
+            MobileTokenHint.Text = "Neuer Code wird beim Speichern aktiv – danach den QR-Code am Handy neu scannen.";
         }
 
         private static System.Collections.Generic.List<string> ReasonLines(string? text) =>

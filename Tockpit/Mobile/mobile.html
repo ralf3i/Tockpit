@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1F2A3A">
+<title>Tockpit Mitarbeit</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --fg:#1b2230; --muted:#7a8496; --line:#e3e7ee;
+          --plus:#2e7d32; --plusbg:#e3f1e4; --minus:#c62828; --minusbg:#fbe5e5; --accent:#1f6fd1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10151d; --card:#19202b; --fg:#e8ecf2; --muted:#8c96a8; --line:#2a3342;
+            --plus:#81c784; --plusbg:#1f3322; --minus:#ef9a9a; --minusbg:#3a2022; --accent:#7fb2ff; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--fg);
+               font:16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; touch-action:manipulation; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:calc(env(safe-area-inset-top) + 10px) 12px 8px; }
+  .title { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; }
+  .title b { font-size:17px; }
+  .title span { font-size:13px; color:var(--muted); white-space:nowrap; }
+  .tools { display:flex; gap:8px; }
+  .search { flex:1; position:relative; }
+  .search input { width:100%; height:38px; border-radius:10px; border:1px solid var(--line); background:var(--card);
+                  color:var(--fg); font-size:16px; padding:0 34px 0 12px; }
+  .search button { position:absolute; right:4px; top:4px; width:30px; height:30px; border:0; background:none;
+                   color:var(--muted); font-size:18px; }
+  .mode { height:38px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg);
+          font-size:13px; padding:0 10px; white-space:nowrap; }
+  #banner { display:none; margin:8px 12px 0; padding:8px 10px; border-radius:8px; background:var(--minusbg);
+            color:var(--minus); font-size:14px; }
+  main { padding:4px 12px calc(env(safe-area-inset-bottom) + 20px); }
+  .row { display:flex; align-items:center; gap:8px; background:var(--card); border-radius:12px;
+         padding:8px 8px 8px 12px; margin-bottom:6px; }
+  .name { flex:1; min-width:0; }
+  .name div { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .name small { display:block; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .btn { width:46px; height:46px; border:0; border-radius:10px; font-size:24px; font-weight:600; }
+  .btn.minus { background:var(--minusbg); color:var(--minus); }
+  .btn.plus { background:var(--plusbg); color:var(--plus); }
+  .btn:disabled { opacity:.3; }
+  .score { width:34px; text-align:center; font-size:18px; font-weight:700; }
+  .absent { opacity:.45; }
+  .empty { text-align:center; color:var(--muted); margin-top:40px; }
+  #sheet { display:none; position:fixed; inset:0; z-index:10; background:rgba(0,0,0,.4); align-items:flex-end; }
+  #sheet.open { display:flex; }
+  .panel { width:100%; background:var(--card); border-radius:16px 16px 0 0;
+           padding:6px 0 calc(env(safe-area-inset-bottom) + 6px); max-height:80vh; overflow:auto; }
+  .panel h3 { margin:10px 16px 6px; font-size:15px; color:var(--muted); font-weight:600; }
+  .opt { display:block; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--line);
+         color:var(--fg); font-size:17px; padding:14px 16px; }
+  .opt.custom { color:var(--accent); }
+  .opt.cancel { text-align:center; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><b id="title">Tockpit</b><span id="date"></span></div>
+  <div class="tools">
+    <div class="search">
+      <input id="q" type="search" placeholder="Schüler suchen" autocomplete="off" autocorrect="off" spellcheck="false">
+      <button id="clear" aria-label="Suche leeren">✕</button>
+    </div>
+    <button id="mode" class="mode"></button>
+  </div>
+</header>
+<div id="banner">Keine Verbindung zum Laptop …</div>
+<main id="list"><p class="empty">Lade …</p></main>
+
+<div id="sheet">
+  <div class="panel" id="panel"></div>
+</div>
+
+<script>
+  const token = location.pathname.split('/').filter(Boolean)[1];
+  const api = p => `/api/${token}/${p}`;
+  let state = null;
+  let mode = localStorage.getItem('nameMode') || 'first';   // 'first' = "Vorname N.", 'last' = "Nachname V."
+  let sheetOpen = false;
+  let lastText = '';
+
+  const $ = id => document.getElementById(id);
+  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+  function updateModeButton() { $('mode').textContent = mode === 'first' ? 'Vorname N.' : 'Nachname V.'; }
+
+  // Kurzform: "Vorname N." bzw. "Nachname V."; bei Gleichheit wird der abgekürzte Teil verlängert
+  function shortNames(students) {
+    const main = s => mode === 'first' ? s.first : s.last;
+    const other = s => mode === 'first' ? s.last : s.first;
+    const result = new Map();
+    const groups = new Map();
+    for (const s of students) {
+      const k = main(s);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(s);
+    }
+    for (const [k, group] of groups) {
+      let len = 1;
+      const maxLen = Math.max(...group.map(s => other(s).length));
+      while (len < maxLen && new Set(group.map(s => other(s).slice(0, len))).size < group.length) len++;
+      for (const s of group) {
+        const o = other(s);
+        result.set(s.id, o ? `${k} ${o.slice(0, len)}${o.length > len ? '.' : ''}` : k);
+      }
+    }
+    return result;
+  }
+
+  function render() {
+    if (!state) return;
+    if (!state.open) {
+      $('title').textContent = 'Tockpit';
+      $('date').textContent = '';
+      $('list').innerHTML = '<p class="empty">Kein Sitzplan geöffnet.<br>Am Laptop einen Sitzplan öffnen.</p>';
+      return;
+    }
+    $('title').textContent = state.title;
+    $('date').textContent = state.date;
+
+    const words = norm($('q').value).split(/\s+/).filter(Boolean);
+    const names = shortNames(state.students);
+    const key = s => mode === 'first' ? `${s.first} ${s.last}` : `${s.last} ${s.first}`;
+    const list = state.students
+      .filter(s => { const n = norm(`${s.first} ${s.last}`); return words.every(w => n.includes(w)); })
+      .sort((a, b) => (a.absent - b.absent) || key(a).localeCompare(key(b), 'de'));
+
+    if (list.length === 0) { $('list').innerHTML = '<p class="empty">Kein Treffer</p>'; return; }
+
+    $('list').innerHTML = list.map(s => {
+      const name = esc(names.get(s.id));
+      if (s.absent) return `<div class="row absent"><div class="name"><div>${name}</div><small>abwesend</small></div></div>`;
+      const score = s.rated ? (s.score > 0 ? '+' + s.score : s.score < 0 ? '−' + (-s.score) : '0') : '–';
+      const color = !s.rated ? 'var(--muted)' : s.score > 0 ? 'var(--plus)' : s.score < 0 ? 'var(--minus)' : 'var(--fg)';
+      const reasons = s.reasons.length ? `<small>${esc(s.reasons.join(' · '))}</small>` : '';
+      return `<div class="row">
+        <div class="name"><div>${name}</div>${reasons}</div>
+        <button class="btn minus" data-id="${s.id}" data-d="-1" ${s.canMinus ? '' : 'disabled'}>−</button>
+        <div class="score" style="color:${color}">${score}</div>
+        <button class="btn plus" data-id="${s.id}" data-d="1" ${s.canPlus ? '' : 'disabled'}>+</button>
+      </div>`;
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      const r = await fetch(api('state'), { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      const text = await r.text();
+      $('banner').style.display = 'none';
+      // nur neu zeichnen, wenn sich etwas geändert hat – sonst könnte ein Tipp ins Leere gehen
+      if (text === lastText) return;
+      lastText = text;
+      state = JSON.parse(text);
+      render();
+    } catch {
+      $('banner').style.display = 'block';
+    }
+  }
+
+  async function rate(id, delta, reason) {
+    try {
+      const r = await fetch(api('rate'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, delta, reason })
+      });
+      if (!r.ok) throw new Error(r.status);
+      state = await r.json();
+      $('banner').style.display = 'none';
+      render();
+    } catch {
+      $('banner').style.display = 'block';
+    }
+  }
+
+  function openSheet(id, delta) {
+    const s = state.students.find(x => x.id === id);
+    if (!s) return;
+    const opts = delta > 0 ? state.plusReasons : state.minusReasons;
+    const label = `${delta > 0 ? '+1' : '−1'} für ${shortNames(state.students).get(id)}`;
+    $('panel').innerHTML = `<h3>${esc(label)}</h3>` +
+      opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('') +
+      `<button class="opt custom" data-custom="1">✏️ Eigener Text …</button>` +
+      `<button class="opt cancel" data-cancel="1">Abbrechen</button>`;
+    $('panel').onclick = e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.cancel) return closeSheet();
+      let reason = null;
+      if (b.dataset.custom) {
+        reason = prompt(`Grund für ${delta > 0 ? '+1' : '−1'}:`);
+        if (!reason || !reason.trim()) return;
+      } else reason = opts[+b.dataset.i];
+      closeSheet();
+      rate(id, delta, reason.trim());
+    };
+    sheetOpen = true;
+    $('sheet').classList.add('open');
+  }
+
+  function closeSheet() { sheetOpen = false; $('sheet').classList.remove('open'); }
+
+  $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+  $('list').addEventListener('click', e => {
+    const b = e.target.closest('button.btn');
+    if (b && !b.disabled) openSheet(+b.dataset.id, +b.dataset.d);
+  });
+  $('q').addEventListener('input', render);
+  $('clear').addEventListener('click', () => { $('q').value = ''; render(); });
+  $('mode').addEventListener('click', () => {
+    mode = mode === 'first' ? 'last' : 'first';
+    localStorage.setItem('nameMode', mode);
+    updateModeButton();
+    render();
+  });
+  // Tastatur beim Scrollen der Liste schließen
+  window.addEventListener('touchmove', () => { if (document.activeElement === $('q')) $('q').blur(); }, { passive: true });
+
+  updateModeButton();
+  load();
+  setInterval(() => { if (!sheetOpen && !document.hidden) load(); }, 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

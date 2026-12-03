@@ -59,6 +59,8 @@
                     </Button>
                     <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="15,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"
                             ToolTip.Tip="Speichert die Bewertungen und öffnet die Excel-Datei"/>
+                    <Button x:Name="MobileQrBtn" Content="📱" Classes="tb" Background="#37474F" Margin="0,0,10,0" Padding="10,3"
+                            Click="MobileQrBtn_Click" ToolTip.Tip="Handy verbinden: QR-Code für die Mitarbeit am Handy"/>
                     <!-- Zoom-Steuerung -->
                     <Rectangle Width="1" Fill="#666" Margin="8,4,8,4" VerticalAlignment="Stretch"/>
                     <Button x:Name="ZoomOutBtn" Content="🔍−" Classes="tb" Background="#37474F"

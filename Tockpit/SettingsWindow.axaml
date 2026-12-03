@@ -194,6 +194,25 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Handy-Zugriff -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Handy-Zugriff" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <CheckBox x:Name="MobileEnabledCheck" Content="Mitarbeit vom Handy aus vergeben (Webserver im lokalen Netz)"
+                                          Foreground="{DynamicResource LabelFg}" FontSize="13" Margin="0,0,0,8"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <TextBlock Classes="settings-label" Text="Port" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="MobilePortBox" Classes="settings-box" Width="90"/>
+                                    <Button Content="Neuen Zugangscode erzeugen" Margin="16,0,0,0" Height="32" FontSize="12"
+                                            Click="RenewMobileToken_Click"/>
+                                </StackPanel>
+                                <TextBlock x:Name="MobileTokenHint" Classes="hint-text"
+                                           Text="Im Sitzplan zeigt 📱 den QR-Code für das Handy. Ohne den Zugangscode in der Adresse antwortet der Server nicht."/>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Diagnose -->
                         <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
                                 Padding="16,12" Margin="0,0,0,12">

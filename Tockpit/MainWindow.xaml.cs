@@ -80,6 +80,9 @@ namespace Tockpit
             InitializeComponent();
             _currentWeekStart = GetMonday(DateTime.Today);
             LoadSettings();
+            if (string.IsNullOrEmpty(_settings.MobileToken)) _settings.MobileToken = MobileServer.NewToken();
+            _ = RestartMobileServerAsync();
+            Closed += (_, _) => _ = MobileServer.StopAsync();
             _service.OnProgress += msg => Dispatcher.UIThread.Invoke(() => StudentCountLabel.Text = msg);
             Closing += (_, _) => SaveSettings();
             Opened += (_, _) => TryAutoLogin();
@@ -466,6 +469,13 @@ namespace Tockpit
             catch { }
         }
 
+        // Handy-Zugriff (Webserver im lokalen Netz), siehe MobileServer
+        private async Task RestartMobileServerAsync()
+        {
+            if (_settings.MobileEnabled) await MobileServer.StartAsync(_settings.MobilePort, _settings.MobileToken);
+            else await MobileServer.StopAsync();
+        }
+
         private async Task OpenSettingsWindowAsync()
         {
             var settingsCopy = new AppSettings
@@ -483,6 +493,9 @@ namespace Tockpit
                 SeatingExcelMask = _settings.SeatingExcelMask,
                 PlusReasons     = new List<string>(_settings.PlusReasons),
                 MinusReasons    = new List<string>(_settings.MinusReasons),
+                MobileEnabled   = _settings.MobileEnabled,
+                MobilePort      = _settings.MobilePort,
+                MobileToken     = _settings.MobileToken,
             };
             var win = new SettingsWindow(settingsCopy);
             if (await win.ShowDialog<bool>(this))
@@ -496,6 +509,12 @@ namespace Tockpit
                 _settings.SeatingExcelMask = settingsCopy.SeatingExcelMask;
                 _settings.PlusReasons     = settingsCopy.PlusReasons;
                 _settings.MinusReasons    = settingsCopy.MinusReasons;
+                bool mobileChanged = _settings.MobileEnabled != settingsCopy.MobileEnabled
+                    || _settings.MobilePort != settingsCopy.MobilePort || _settings.MobileToken != settingsCopy.MobileToken;
+                _settings.MobileEnabled   = settingsCopy.MobileEnabled;
+                _settings.MobilePort      = settingsCopy.MobilePort;
+                _settings.MobileToken     = settingsCopy.MobileToken;
+                if (mobileChanged) _ = RestartMobileServerAsync();
                 SaveSettings();
                 UpdateSettingsTooltip();
                 ThemeManager.Apply(_settings.Theme);
@@ -1922,6 +1941,10 @@ namespace Tockpit
         // Namensmaske für Sitzplan-Excel-Dateien (✨-Button im Sitzplan), siehe ExcelPathMask
         public string SeatingExcelMask { get; set; } = "";
         // Auswahl beim "+"/"−" im Sitzplan; der gewählte Grund landet als Kommentar in der Excel-Zelle
+        // Handy-Zugriff: Webserver im lokalen Netz, Zugang nur mit MobileToken in der URL
+        public bool MobileEnabled { get; set; } = true;
+        public int MobilePort { get; set; } = 5080;
+        public string MobileToken { get; set; } = "";
         public List<string> PlusReasons { get; set; } = new() { "Gute Antwort", "Gute Frage", "Hilft anderen", "Aufgabe gut" };
         public List<string> MinusReasons { get; set; } = new() { "Kann nicht antworten", "Stört", "Spielt", "Handy", "Aufgabe mies" };
 

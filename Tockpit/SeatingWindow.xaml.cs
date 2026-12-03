@@ -21,7 +21,7 @@ using AvImage = Avalonia.Controls.Image;
 
 namespace Tockpit
 {
-    public partial class SeatingWindow : Window
+    public partial class SeatingWindow : Window, IMobileSession
     {
         // ── Data ──────────────────────────────────────────────────────────────
         private readonly WebUntisLesson _lesson;
@@ -168,6 +168,14 @@ namespace Tockpit
             _relayoutTimer.Tick += (_, _) => { _relayoutTimer.Stop(); BuildCards(); LoadPhotosFromFolder(); };
             CanvasScroll.SizeChanged += (_, _) => { if (_view.AutoArrange) { _relayoutTimer.Stop(); _relayoutTimer.Start(); } };
 
+            // Handy-Zugriff: dieser Sitzplan ist der aktuelle; Laptop bleibt wach, solange er offen ist
+            Opened += (_, _) => { MobileServer.Current = this; StartKeepAwake(); };
+            Closed += (_, _) =>
+            {
+                if (MobileServer.Current == this) MobileServer.Current = null;
+                StopKeepAwake();
+            };
+
             Opened += async (_, _) =>
             {
                 LoadPhotosFromFolder();
@@ -246,6 +254,99 @@ namespace Tockpit
             SaveView();
             BuildCards();
             LoadPhotosFromFolder();
+        }
+
+        // ── Handy-Zugriff (siehe MobileServer) ────────────────────────────────
+        public object GetMobileState() => new
+        {
+            open = true,
+            title = TitleLabel.Text ?? "",
+            date = DateLabel.Text ?? "",
+            plusReasons = _plusReasonOptions?.Invoke() ?? Array.Empty<string>(),
+            minusReasons = _minusReasonOptions?.Invoke() ?? Array.Empty<string>(),
+            students = _students.Where(st => !_disabledStudents.Contains(st.Id)).Select(st => new
+            {
+                id = st.Id,
+                first = st.FirstName,
+                last = st.LastName,
+                absent = st.IsAbsent,
+                rated = _rated.Contains(st.Id),
+                score = _scores.GetValueOrDefault(st.Id),
+                reasons = _reasons.GetValueOrDefault(st.Id)?.ToList() ?? new List<string>(),
+                canPlus = CanAdd(st.Id, +1),
+                canMinus = CanAdd(st.Id, -1),
+            }).ToList(),
+        };
+
+        public object MobileRate(int studentId, int delta, string reason)
+        {
+            var st = _students.FirstOrDefault(x => x.Id == studentId);
+            if (st != null && !st.IsAbsent && !_disabledStudents.Contains(studentId) && delta is 1 or -1)
+                AddScore(studentId, delta, string.IsNullOrWhiteSpace(reason) ? "(ohne Grund)" : reason);
+            return GetMobileState();
+        }
+
+        // macOS: Ruhezustand verhindern, solange der Sitzplan offen ist (-w: endet spätestens mit Tockpit)
+        private System.Diagnostics.Process? _caffeinate;
+        private void StartKeepAwake()
+        {
+            if (!OperatingSystem.IsMacOS()) return;
+            try
+            {
+                _caffeinate = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "/usr/bin/caffeinate", $"-i -w {Environment.ProcessId}") { UseShellExecute = false, CreateNoWindow = true });
+            }
+            catch { }
+        }
+        private void StopKeepAwake()
+        {
+            try { if (_caffeinate is { HasExited: false }) _caffeinate.Kill(); } catch { }
+            _caffeinate = null;
+        }
+
+        private async void MobileQrBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            if (!MobileServer.IsRunning)
+            {
+                await DialogHelper.ShowMessageAsync(this, MobileServer.Error != null
+                    ? $"Der Webserver für das Handy konnte nicht starten (Port {MobileServer.Port}):\n{MobileServer.Error}"
+                    : "Der Handy-Zugriff ist ausgeschaltet.\n⚙ Einstellungen → Misc → Handy-Zugriff", "Handy-Zugriff");
+                return;
+            }
+            var ip = MobileServer.LocalIPv4();
+            var bonjour = MobileServer.BonjourName();
+            var hosts = new[] { ip, bonjour }.Where(h => h != null).Select(h => MobileServer.UrlFor(h!)).ToList();
+            if (hosts.Count == 0)
+            {
+                await DialogHelper.ShowMessageAsync(this, "Keine Netzwerkverbindung gefunden.", "Handy-Zugriff");
+                return;
+            }
+            var qr = new QRCoder.PngByteQRCode(new QRCoder.QRCodeGenerator().CreateQrCode(hosts[0], QRCoder.QRCodeGenerator.ECCLevel.M));
+            var bmp = new Bitmap(new MemoryStream(qr.GetGraphic(10)));
+            var close = new Button { Content = "Schließen", HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true, IsCancel = true };
+            var win = new Window
+            {
+                Title = "Handy verbinden", Width = 420, SizeToContent = SizeToContent.Height, CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(20), Spacing = 10,
+                    Children =
+                    {
+                        new TextBlock { Text = "Mit der iPhone-Kamera scannen (Handy im selben WLAN):", TextWrapping = TextWrapping.Wrap },
+                        new AvImage { Source = bmp, Width = 260, Height = 260, HorizontalAlignment = HorizontalAlignment.Center },
+                        new SelectableTextBlock { Text = string.Join("\n", hosts), FontSize = 11, TextWrapping = TextWrapping.Wrap },
+                        new TextBlock
+                        {
+                            Text = "Die Seite zeigt immer den gerade offenen Sitzplan. Tipp: in Safari „Zum Home-Bildschirm“.",
+                            FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap,
+                        },
+                        close,
+                    }
+                }
+            };
+            close.Click += (_, _) => win.Close();
+            await win.ShowDialog(this);
         }
 
         // ── Excel-Pfad: automatisch aus der Namensmaske (Einstellungen) ───────
