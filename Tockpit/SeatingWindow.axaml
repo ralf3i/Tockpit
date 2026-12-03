@@ -57,8 +57,8 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                    <Button x:Name="SaveXlsxBtn" Content="📊 Excel speichern" Classes="tb" Background="#2E7D32" Margin="15,0,5,0" Click="SaveXlsxBtn_Click"/>
-                    <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="0,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"/>
+                    <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="15,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"
+                            ToolTip.Tip="Speichert die Bewertungen und öffnet die Excel-Datei"/>
                     <!-- Zoom-Steuerung -->
                     <Rectangle Width="1" Fill="#666" Margin="8,4,8,4" VerticalAlignment="Stretch"/>
                     <Button x:Name="ZoomOutBtn" Content="🔍−" Classes="tb" Background="#37474F"

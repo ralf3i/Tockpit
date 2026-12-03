@@ -42,6 +42,9 @@ namespace Tockpit
         private readonly Dictionary<int, TextBlock> _minusTotalLabels = new();
         // Gründe der "+"/"−"-Bewertungen dieser Stunde, je Schüler; landen als Kommentar in der Excel-Zelle
         private readonly Dictionary<int, List<string>> _reasons = new();
+        // Schüler mit Bewertung in dieser Stunde (+/−, neutral oder Wert aus Excel).
+        // Ohne Bewertung: Karte zeigt "–", Excel-Zelle bleibt leer.
+        private readonly HashSet<int> _rated = new();
         private readonly Dictionary<int, Point> _positions = new();
 
         private readonly Dictionary<int, TextBlock> _scoreLabels = new();
@@ -232,16 +235,6 @@ namespace Tockpit
         }
 
         // ── Kein Pfad: Warnung ────────────────────────────────────────────────
-        private async Task<bool> WarnIfNoPathAsync()
-        {
-            if (!string.IsNullOrEmpty(ExcelFilePath)) return false;
-            await DialogHelper.ShowMessageAsync(this,
-                "Es wurde noch kein Excel-Pfad für diese Unterrichtseinheit festgelegt.\n\n" +
-                "Bitte über '✨' (Auto) oder '📄 Datei' einen Pfad wählen.",
-                "Kein Excel-Pfad gesetzt", DialogIcon.Warning);
-            return true;
-        }
-
         // ── Schließen ─────────────────────────────────────────────────────────
         // Avalonia kennt keinen blockierenden MessageBox/Dialog-Aufruf innerhalb eines
         // synchronen Closing-Handlers wie WPF - daher hier immer erst abbrechen (e.Cancel),
@@ -449,7 +442,10 @@ namespace Tockpit
                     if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
                     var raw = ws.Cells[row, targetCol].Value;
                     if (raw != null && double.TryParse(raw.ToString(), out double d))
+                    {
                         _scores[sid] = (int)d;
+                        _rated.Add(sid);
+                    }
                     var note = ws.Cells[row, targetCol].Comment?.Text;
                     if (!string.IsNullOrWhiteSpace(note))
                         _reasons[sid] = note.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
@@ -695,8 +691,20 @@ namespace Tockpit
                 VerticalAlignment = VerticalAlignment.Center,
             };
             _scoreLabels[student.Id] = scoreLabel;
-            Grid.SetColumn(scoreLabel, 1);
-            scoreRow.Children.Add(scoreLabel);
+            // als Button, damit der Klick nicht als Karten-Drag startet
+            var scoreBtn = new Button
+            {
+                Content = scoreLabel,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = new Cursor(StandardCursorType.Hand),
+            };
+            scoreBtn.Click += (_, _) => ShowTodayMenu(scoreBtn, student.Id);
+            Grid.SetColumn(scoreBtn, 1);
+            scoreRow.Children.Add(scoreBtn);
 
             var minus = MakeScoreBtn("−", student.Id, -1);
             Grid.SetColumn(minus, 0); scoreRow.Children.Add(minus);
@@ -726,7 +734,7 @@ namespace Tockpit
             Grid.SetColumn(plusTotal, 2); totalsRow.Children.Add(plusTotal);
             _minusTotalLabels[student.Id] = minusTotal;
             _plusTotalLabels[student.Id] = plusTotal;
-            UpdateTotals(student.Id);
+            RefreshScoreLabel(student.Id);
             Grid.SetRow(totalsRow, 2);
             outer.Children.Add(totalsRow);
 
@@ -867,8 +875,9 @@ namespace Tockpit
         {
             if (!_scoreLabels.TryGetValue(id, out var tb)) return;
             int v = _scores.GetValueOrDefault(id);
-            tb.Text = v.ToString("+0;-0;0");
-            tb.Foreground = ScoreColor(v);
+            bool rated = _rated.Contains(id);
+            tb.Text = rated ? v.ToString("+0;-0;0") : "–";
+            tb.Foreground = rated ? ScoreColor(v) : Brushes.Gray;
             var reasons = _reasons.GetValueOrDefault(id);
             ToolTip.SetTip(tb, reasons is { Count: > 0 } ? string.Join("\n", reasons) : null);
             UpdateScoreButtons(id);
@@ -932,11 +941,32 @@ namespace Tockpit
         private void AddScore(int studentId, int delta, string reason)
         {
             if (!CanAdd(studentId, delta)) return;
+            _rated.Add(studentId);
             _scores[studentId] = _scores.GetValueOrDefault(studentId) + delta;
             if (!_reasons.TryGetValue(studentId, out var list))
                 _reasons[studentId] = list = new List<string>();
             list.Add($"{(delta > 0 ? "+" : "−")} {reason}");
             RefreshScoreLabel(studentId);
+        }
+
+        // Klick auf die Tageszahl: nur diesen Schüler neutral (0) setzen oder seine heutige Bewertung löschen
+        private void ShowTodayMenu(Control target, int studentId)
+        {
+            void Reset(bool neutral)
+            {
+                _scores[studentId] = 0;
+                _reasons.Remove(studentId);
+                if (neutral) _rated.Add(studentId); else _rated.Remove(studentId);
+                RefreshScoreLabel(studentId);
+            }
+            var neutralItem = new MenuItem { Header = "⚪ Neutrale Mitarbeit (0)" };
+            neutralItem.Click += (_, _) => Reset(neutral: true);
+            var deleteItem = new MenuItem { Header = "🗑 Heutige Bewertungen löschen" };
+            deleteItem.Click += (_, _) => Reset(neutral: false);
+            var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            flyout.Items.Add(neutralItem);
+            flyout.Items.Add(deleteItem);
+            flyout.ShowAt(target);
         }
 
         // "+"/"−" fragen nach dem Grund: Standardtexte aus den Einstellungen + eigener Text.
@@ -1213,8 +1243,9 @@ namespace Tockpit
         // Reset ▾ → Heutige Bewertungen: alle Mitarbeitswerte dieser Stunde auf 0
         private async void ResetScores_Click(object? sender, RoutedEventArgs e)
         {
-            if (!await DialogHelper.ShowConfirmAsync(this, "Alle heutigen Mitarbeitswerte auf 0?", "Heutige Bewertungen zurücksetzen")) return;
+            if (!await DialogHelper.ShowConfirmAsync(this, "Alle heutigen Bewertungen löschen? (Excel-Zellen bleiben dann leer)", "Heutige Bewertungen zurücksetzen")) return;
             _reasons.Clear();
+            _rated.Clear();
             foreach (var s in _students) { _scores[s.Id] = 0; RefreshScoreLabel(s.Id); }
         }
 
@@ -1228,11 +1259,10 @@ namespace Tockpit
                     "Kein Pfad");
                 return;
             }
-            if (!File.Exists(ExcelFilePath))
-            {
-                await DialogHelper.ShowMessageAsync(this, "Datei existiert noch nicht. Erst speichern.", "Hinweis");
-                return;
-            }
+            // vorher speichern – außer Excel hat die Datei schon offen (dann nur nach vorne holen)
+            if (!ExcelFileGuard.IsOpen(ExcelFilePath))
+                await SaveXlsxAsync(silent: true);
+            if (!File.Exists(ExcelFilePath)) return;   // Speichern fehlgeschlagen (Fehler wurde angezeigt)
             try
             {
                 DialogHelper.OpenPath(ExcelFilePath);
@@ -1244,12 +1274,6 @@ namespace Tockpit
         }
 
         // ── Excel export ──────────────────────────────────────────────────────
-        private async void SaveXlsxBtn_Click(object? sender, RoutedEventArgs e)
-        {
-            if (await WarnIfNoPathAsync()) return;
-            await SaveXlsxAsync(silent: false);
-        }
-
         private async Task SaveXlsxAsync(bool silent, bool refreshUi = true)
         {
             if (string.IsNullOrEmpty(ExcelFilePath)) return;
@@ -1300,6 +1324,12 @@ namespace Tockpit
                         cell.Value = "X";
                         cell.Style.Font.Color.SetColor(System.Drawing.Color.FromArgb(211, 47, 47));
                         cell.Style.Font.Bold = true;
+                    }
+                    else if (!_rated.Contains(sid))
+                    {
+                        // ohne Bewertung: leere Zelle statt 0
+                        cell.Value = null;
+                        if (cell.Comment != null) ws.Comments.Remove(cell.Comment);
                     }
                     else if (_scores.TryGetValue(sid, out int score))
                     {
