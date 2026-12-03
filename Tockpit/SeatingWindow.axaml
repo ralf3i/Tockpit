@@ -20,6 +20,11 @@
         <Style Selector="Button.tb:pointerover">
             <Setter Property="Opacity" Value="0.80"/>
         </Style>
+        <!-- Fluent ersetzt bei Hover/Klick Hintergrund und Schrift (wird dunkel/schwarz) → eigene Farbe behalten -->
+        <Style Selector="Button.tb:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tb:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{Binding $parent[Button].Background}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
         <Style Selector="Button.tb:disabled">
             <Setter Property="Opacity" Value="0.40"/>
         </Style>
@@ -59,7 +64,7 @@
                     </Button>
                     <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="15,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"
                             ToolTip.Tip="Speichert die Bewertungen und öffnet die Excel-Datei"/>
-                    <Button x:Name="MobileQrBtn" Content="📱" Classes="tb" Background="#37474F" Margin="0,0,10,0" Padding="10,3"
+                    <Button x:Name="MobileQrBtn" Content="📱 Handy" Classes="tb" Background="#00897B" Margin="0,0,10,0" Padding="10,3"
                             Click="MobileQrBtn_Click" ToolTip.Tip="Handy verbinden: QR-Code für die Mitarbeit am Handy"/>
                     <!-- Zoom-Steuerung -->
                     <Rectangle Width="1" Fill="#666" Margin="8,4,8,4" VerticalAlignment="Stretch"/>

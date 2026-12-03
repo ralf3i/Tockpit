@@ -14,6 +14,9 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Mobile/mobile.html" LogicalName="Tockpit.mobile.html" />
+    <EmbeddedResource Include="Mobile/icon-180.png" LogicalName="Tockpit.icon-180.png" />
+    <EmbeddedResource Include="Mobile/icon-192.png" LogicalName="Tockpit.icon-192.png" />
+    <EmbeddedResource Include="Mobile/icon-512.png" LogicalName="Tockpit.icon-512.png" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="app.ico" />

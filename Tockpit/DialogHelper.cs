@@ -24,6 +24,42 @@ public static class DialogHelper
     public static Task<bool> ShowOkCancelAsync(Window owner, string text, string title, DialogIcon icon = DialogIcon.Warning)
         => MessageDialogWindow.ShowTwoButtonAsync(owner, text, title, icon, "OK", "Abbrechen");
 
+    /// <summary>Fenster mit einem oder mehreren QR-Codes (je mit Beschriftung und Text darunter).</summary>
+    public static async Task ShowQrAsync(Window owner, string title, string intro,
+        IReadOnlyList<(string Label, string Text)> codes, string footer)
+    {
+        var panel = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = intro, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 20,
+                                   HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+        foreach (var (label, text) in codes)
+        {
+            var png = new QRCoder.PngByteQRCode(new QRCoder.QRCodeGenerator().CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.M)).GetGraphic(10);
+            row.Children.Add(new StackPanel
+            {
+                Width = 220, Spacing = 4,
+                Children =
+                {
+                    new TextBlock { Text = label, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new Image { Source = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(png)), Width = 200, Height = 200 },
+                    new SelectableTextBlock { Text = text, FontSize = 10, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                }
+            });
+        }
+        panel.Children.Add(row);
+        if (!string.IsNullOrEmpty(footer))
+            panel.Children.Add(new TextBlock { Text = footer, FontSize = 11, Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var close = new Button { Content = "Schließen", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, IsDefault = true, IsCancel = true };
+        panel.Children.Add(close);
+        var win = new Window
+        {
+            Title = title, Width = Math.Max(420, codes.Count * 240 + 40), SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel,
+        };
+        close.Click += (_, _) => win.Close();
+        await win.ShowDialog(owner);
+    }
+
     /// <summary>Einzeilige Texteingabe; null bei Abbrechen/Esc.</summary>
     public static async Task<string?> ShowInputAsync(Window owner, string prompt, string title)
     {

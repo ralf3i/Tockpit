@@ -1,11 +1,14 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Avalonia.Threading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -21,13 +24,19 @@ public interface IMobileSession
 /// <summary>
 /// Kleiner Webserver im lokalen Netz, über den das Handy im gerade offenen Sitzplan Mitarbeit vergibt.
 /// Zugriff nur mit dem Zugangscode in der URL (http://&lt;Laptop&gt;:&lt;Port&gt;/m/&lt;Code&gt;).
+/// Optional zusätzlich verschlüsselt (https) mit eigenem Zertifikat, siehe MobileCertificates.
 /// Die Bewertungen laufen über dieselben Funktionen wie die Klicks im Sitzplan-Fenster.
 /// </summary>
 public static class MobileServer
 {
+    public record Options(int Port, string Token, bool Https, int HttpsPort, string DataDir);
+
     private static WebApplication? _app;
-    public static int Port { get; private set; }
-    public static string Token { get; private set; } = "";
+    private static Options? _options;
+    private static HashSet<string> _certIps = new();
+    public static int Port => _options?.Port ?? 0;
+    public static string Token => _options?.Token ?? "";
+    public static bool HttpsActive { get; private set; }
     public static string? Error { get; private set; }
     public static bool IsRunning => _app != null;
 
@@ -36,21 +45,58 @@ public static class MobileServer
 
     public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
-    public static async Task StartAsync(int port, string token)
+    public static async Task StartAsync(Options options)
     {
         await StopAsync();
-        Port = port;
-        Token = token;
+        _options = options;
+        HttpsActive = false;
         Error = null;
         try
         {
+            X509Certificate2? cert = null;
+            if (options.Https)
+            {
+                var ips = LocalIPv4s().Select(IPAddress.Parse).Append(IPAddress.Loopback).ToList();
+                var names = new[] { BonjourName(), "localhost" }.Where(n => n != null).Select(n => n!);
+                cert = MobileCertificates.CreateServerCertificate(options.DataDir, names, ips);
+                _certIps = ips.Select(i => i.ToString()).ToHashSet();
+            }
+
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
-            builder.WebHost.UseUrls($"http://*:{port}");   // IPv4 + IPv6 (".local" löst am iPhone oft zu IPv6 auf)
+            builder.WebHost.ConfigureKestrel(k =>
+            {
+                // ListenAnyIP: IPv4 + IPv6 (".local" löst am iPhone oft zu IPv6 auf)
+                k.ListenAnyIP(options.Port);
+                if (cert != null) k.ListenAnyIP(options.HttpsPort, l => l.UseHttps(cert));
+            });
             var app = builder.Build();
 
+            // ohne Zugangscode: nur das CA-Zertifikat (öffentlich, ohne Schlüssel) und die Icons
+            // als iOS-Profil, ohne "attachment" (sonst bricht Safari den Download ab)
+            app.MapGet("/tockpit.mobileconfig", () => Results.Text(MobileCertificates.MobileConfig(options.DataDir),
+                "application/x-apple-aspen-config", System.Text.Encoding.UTF8));
+            foreach (var size in new[] { 180, 192, 512 })
+                app.MapGet($"/icon-{size}.png", () => Results.File(Resource($"Tockpit.icon-{size}.png"), "image/png"));
+
+            app.MapGet("/m/{token}/manifest.json", (string token) => token != Token ? Results.NotFound() : Results.Json(new
+            {
+                name = "Tockpit Mitarbeit",
+                short_name = "Tockpit",
+                start_url = $"/m/{Token}",
+                scope = "/",
+                display = "standalone",
+                background_color = "#1F2A3A",
+                theme_color = "#1F2A3A",
+                icons = new[]
+                {
+                    new { src = "/icon-192.png", sizes = "192x192", type = "image/png" },
+                    new { src = "/icon-512.png", sizes = "512x512", type = "image/png" },
+                },
+            }, contentType: "application/manifest+json"));
+
             app.MapGet("/m/{token}", (string token) =>
-                token != Token ? Results.NotFound() : Results.Content(PageHtml.Value, "text/html; charset=utf-8"));
+                token != Token ? Results.NotFound() : Results.Content(PageHtml.Value.Replace("{{TOKEN}}", Token), "text/html; charset=utf-8"));
 
             app.MapGet("/api/{token}/state", async (string token) =>
             {
@@ -72,12 +118,21 @@ public static class MobileServer
 
             await app.StartAsync();
             _app = app;
+            HttpsActive = cert != null;
         }
         catch (Exception ex)
         {
             Error = ex.Message;
             _app = null;
         }
+    }
+
+    /// <summary>Hat sich die IP-Adresse seit dem Start geändert, passt das https-Zertifikat nicht mehr → neu starten.</summary>
+    public static async Task EnsureCertificateCurrentAsync()
+    {
+        if (!HttpsActive || _options == null) return;
+        if (LocalIPv4s().All(_certIps.Contains)) return;
+        await StartAsync(_options);
     }
 
     public static async Task StopAsync()
@@ -90,29 +145,37 @@ public static class MobileServer
 
     public record RateRequest(int Id, int Delta, string? Reason);
 
-    private static readonly Lazy<string> PageHtml = new(() =>
-    {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Tockpit.mobile.html")!;
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    });
+    private static readonly Lazy<string> PageHtml = new(() => System.Text.Encoding.UTF8.GetString(Resource("Tockpit.mobile.html")));
 
-    /// <summary>IPv4-Adresse im lokalen Netz (WLAN/LAN mit Gateway), sonst die erste aktive.</summary>
-    public static string? LocalIPv4()
+    private static byte[] Resource(string name)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
+    }
+
+    /// <summary>IPv4-Adressen im lokalen Netz; zuerst die von Netzwerken mit Gateway (WLAN/LAN).</summary>
+    public static List<string> LocalIPv4s()
     {
         try
         {
-            var candidates = NetworkInterface.GetAllNetworkInterfaces()
+            return NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                .Select(n => (Props: n.GetIPProperties(), Nic: n))
-                .SelectMany(x => x.Props.UnicastAddresses
+                .Select(n => n.GetIPProperties())
+                .SelectMany(p => p.UnicastAddresses
                     .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
-                    .Select(a => (Addr: a.Address.ToString(), HasGateway: x.Props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork))))
+                    .Select(a => (Addr: a.Address.ToString(),
+                                  HasGateway: p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork))))
+                .OrderByDescending(x => x.HasGateway)
+                .Select(x => x.Addr)
+                .Distinct()
                 .ToList();
-            return candidates.FirstOrDefault(c => c.HasGateway).Addr ?? candidates.FirstOrDefault().Addr;
         }
-        catch { return null; }
+        catch { return new(); }
     }
+
+    public static string? LocalIPv4() => LocalIPv4s().FirstOrDefault();
 
     /// <summary>Bonjour-Name des Macs ("Name.local"), unter dem das iPhone ihn im selben Netz findet.</summary>
     public static string? BonjourName()
@@ -129,5 +192,11 @@ public static class MobileServer
         catch { return null; }
     }
 
-    public static string UrlFor(string host) => $"http://{host}:{Port}/m/{Token}";
+    /// <summary>Adresse der Handy-Seite (https, wenn aktiv).</summary>
+    public static string UrlFor(string host) => HttpsActive
+        ? $"https://{host}:{_options!.HttpsPort}/m/{Token}"
+        : $"http://{host}:{Port}/m/{Token}";
+
+    /// <summary>Download-Adresse des CA-Zertifikats (immer über http, damit das iPhone es vor dem Vertrauen laden kann).</summary>
+    public static string CaUrlFor(string host) => $"http://{host}:{Port}/tockpit.mobileconfig";
 }

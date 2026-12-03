@@ -472,7 +472,9 @@ namespace Tockpit
         // Handy-Zugriff (Webserver im lokalen Netz), siehe MobileServer
         private async Task RestartMobileServerAsync()
         {
-            if (_settings.MobileEnabled) await MobileServer.StartAsync(_settings.MobilePort, _settings.MobileToken);
+            if (_settings.MobileEnabled)
+                await MobileServer.StartAsync(new MobileServer.Options(_settings.MobilePort, _settings.MobileToken,
+                    _settings.MobileHttps, _settings.MobileHttpsPort, _settings.ResolvedDataPath));
             else await MobileServer.StopAsync();
         }
 
@@ -496,6 +498,8 @@ namespace Tockpit
                 MobileEnabled   = _settings.MobileEnabled,
                 MobilePort      = _settings.MobilePort,
                 MobileToken     = _settings.MobileToken,
+                MobileHttps     = _settings.MobileHttps,
+                MobileHttpsPort = _settings.MobileHttpsPort,
             };
             var win = new SettingsWindow(settingsCopy);
             if (await win.ShowDialog<bool>(this))
@@ -510,10 +514,13 @@ namespace Tockpit
                 _settings.PlusReasons     = settingsCopy.PlusReasons;
                 _settings.MinusReasons    = settingsCopy.MinusReasons;
                 bool mobileChanged = _settings.MobileEnabled != settingsCopy.MobileEnabled
-                    || _settings.MobilePort != settingsCopy.MobilePort || _settings.MobileToken != settingsCopy.MobileToken;
+                    || _settings.MobilePort != settingsCopy.MobilePort || _settings.MobileToken != settingsCopy.MobileToken
+                    || _settings.MobileHttps != settingsCopy.MobileHttps || _settings.MobileHttpsPort != settingsCopy.MobileHttpsPort;
                 _settings.MobileEnabled   = settingsCopy.MobileEnabled;
                 _settings.MobilePort      = settingsCopy.MobilePort;
                 _settings.MobileToken     = settingsCopy.MobileToken;
+                _settings.MobileHttps     = settingsCopy.MobileHttps;
+                _settings.MobileHttpsPort = settingsCopy.MobileHttpsPort;
                 if (mobileChanged) _ = RestartMobileServerAsync();
                 SaveSettings();
                 UpdateSettingsTooltip();
@@ -1945,6 +1952,9 @@ namespace Tockpit
         public bool MobileEnabled { get; set; } = true;
         public int MobilePort { get; set; } = 5080;
         public string MobileToken { get; set; } = "";
+        // optional verschlüsselt (eigenes Zertifikat, muss einmal am iPhone installiert werden)
+        public bool MobileHttps { get; set; } = false;
+        public int MobileHttpsPort { get; set; } = 5443;
         public List<string> PlusReasons { get; set; } = new() { "Gute Antwort", "Gute Frage", "Hilft anderen", "Aufgabe gut" };
         public List<string> MinusReasons { get; set; } = new() { "Kann nicht antworten", "Stört", "Spielt", "Handy", "Aufgabe mies" };
 

@@ -313,40 +313,21 @@ namespace Tockpit
                     : "Der Handy-Zugriff ist ausgeschaltet.\n⚙ Einstellungen → Misc → Handy-Zugriff", "Handy-Zugriff");
                 return;
             }
-            var ip = MobileServer.LocalIPv4();
-            var bonjour = MobileServer.BonjourName();
-            var hosts = new[] { ip, bonjour }.Where(h => h != null).Select(h => MobileServer.UrlFor(h!)).ToList();
-            if (hosts.Count == 0)
+            await MobileServer.EnsureCertificateCurrentAsync();   // IP geändert → https-Zertifikat neu ausstellen
+            var codes = new List<(string, string)>();
+            if (MobileServer.LocalIPv4() is { } ip) codes.Add(("Über die IP-Adresse", MobileServer.UrlFor(ip)));
+            if (MobileServer.BonjourName() is { } name)
+                codes.Add(("Über den Mac-Namen (bleibt gleich, wenn sich die IP ändert)", MobileServer.UrlFor(name)));
+            if (codes.Count == 0)
             {
                 await DialogHelper.ShowMessageAsync(this, "Keine Netzwerkverbindung gefunden.", "Handy-Zugriff");
                 return;
             }
-            var qr = new QRCoder.PngByteQRCode(new QRCoder.QRCodeGenerator().CreateQrCode(hosts[0], QRCoder.QRCodeGenerator.ECCLevel.M));
-            var bmp = new Bitmap(new MemoryStream(qr.GetGraphic(10)));
-            var close = new Button { Content = "Schließen", HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true, IsCancel = true };
-            var win = new Window
-            {
-                Title = "Handy verbinden", Width = 420, SizeToContent = SizeToContent.Height, CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel
-                {
-                    Margin = new Thickness(20), Spacing = 10,
-                    Children =
-                    {
-                        new TextBlock { Text = "Mit der iPhone-Kamera scannen (Handy im selben WLAN):", TextWrapping = TextWrapping.Wrap },
-                        new AvImage { Source = bmp, Width = 260, Height = 260, HorizontalAlignment = HorizontalAlignment.Center },
-                        new SelectableTextBlock { Text = string.Join("\n", hosts), FontSize = 11, TextWrapping = TextWrapping.Wrap },
-                        new TextBlock
-                        {
-                            Text = "Die Seite zeigt immer den gerade offenen Sitzplan. Tipp: in Safari „Zum Home-Bildschirm“.",
-                            FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap,
-                        },
-                        close,
-                    }
-                }
-            };
-            close.Click += (_, _) => win.Close();
-            await win.ShowDialog(this);
+            await DialogHelper.ShowQrAsync(this, "Handy verbinden",
+                "Mit der Handy-Kamera scannen (Handy im selben WLAN). Funktionieren beide, ist der Mac-Name besser fürs App-Icon.",
+                codes,
+                (MobileServer.HttpsActive ? "🔒 Verschlüsselt (https). " : "Unverschlüsselt (http). ") +
+                "Die Seite zeigt immer den gerade offenen Sitzplan. Als App: in Safari Teilen → „Zum Home-Bildschirm“.");
         }
 
         // ── Excel-Pfad: automatisch aus der Namensmaske (Einstellungen) ───────

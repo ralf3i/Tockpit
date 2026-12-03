@@ -208,6 +208,15 @@
                                     <Button Content="Neuen Zugangscode erzeugen" Margin="16,0,0,0" Height="32" FontSize="12"
                                             Click="RenewMobileToken_Click"/>
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+                                    <CheckBox x:Name="MobileHttpsCheck" Content="Verschlüsselte Verbindung (https), Port"
+                                              Foreground="{DynamicResource LabelFg}" FontSize="13" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="MobileHttpsPortBox" Classes="settings-box" Width="90" Margin="8,0,0,0"/>
+                                    <Button Content="Zertifikat fürs iPhone …" Margin="16,0,0,0" Height="32" FontSize="12"
+                                            Click="MobileCertBtn_Click"/>
+                                </StackPanel>
+                                <TextBlock Classes="hint-text"
+                                           Text="Optional. Vorher einmal „Zertifikat fürs iPhone …“ am iPhone installieren – sonst zeigt das iPhone eine Warnung."/>
                                 <TextBlock x:Name="MobileTokenHint" Classes="hint-text"
                                            Text="Im Sitzplan zeigt 📱 den QR-Code für das Handy. Ohne den Zugangscode in der Adresse antwortet der Server nicht."/>
                             </StackPanel>

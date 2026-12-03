@@ -27,6 +27,8 @@ namespace Tockpit
             ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
             MobileEnabledCheck.IsChecked = settings.MobileEnabled;
             MobilePortBox.Text = settings.MobilePort.ToString();
+            MobileHttpsCheck.IsChecked = settings.MobileHttps;
+            MobileHttpsPortBox.Text = settings.MobileHttpsPort.ToString();
             if (settings.Theme == "Dark")
                 ThemeDark.IsChecked = true;
             else
@@ -130,6 +132,9 @@ namespace Tockpit
             _settings.MobileEnabled = MobileEnabledCheck.IsChecked == true;
             if (int.TryParse(MobilePortBox.Text, out int port) && port is >= 1024 and <= 65535)
                 _settings.MobilePort = port;
+            _settings.MobileHttps = MobileHttpsCheck.IsChecked == true;
+            if (int.TryParse(MobileHttpsPortBox.Text, out int hport) && hport is >= 1024 and <= 65535 && hport != _settings.MobilePort)
+                _settings.MobileHttpsPort = hport;
             _settings.PlusReasons   = ReasonLines(PlusReasonsBox.Text);
             _settings.MinusReasons  = ReasonLines(MinusReasonsBox.Text);
             Close(true);
@@ -139,6 +144,32 @@ namespace Tockpit
         {
             _settings.MobileToken = MobileServer.NewToken();
             MobileTokenHint.Text = "Neuer Code wird beim Speichern aktiv – danach den QR-Code am Handy neu scannen.";
+        }
+
+        // Einmalig am iPhone: CA-Zertifikat laden, installieren und ihm vertrauen
+        private async void MobileCertBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            if (!MobileServer.IsRunning || MobileServer.LocalIPv4() is not { } ip)
+            {
+                await DialogHelper.ShowMessageAsync(this,
+                    "Der Handy-Zugriff muss eingeschaltet und gespeichert sein, und der Laptop braucht eine Netzwerkverbindung.",
+                    "Zertifikat fürs iPhone");
+                return;
+            }
+            try { MobileCertificates.LoadOrCreateCa(_settings.ResolvedDataPath).Dispose(); }
+            catch (Exception ex) { await DialogHelper.ShowErrorAsync(this, ex.Message); return; }
+            await DialogHelper.ShowQrAsync(this, "Zertifikat fürs iPhone",
+                "Einmalig, damit das iPhone der verschlüsselten Verbindung vertraut.\n" +
+                "⚠ Nur mit Safari! Öffnet die Kamera einen anderen Browser (z. B. Firefox), die Adresse unter dem QR-Code in Safari eintippen.",
+                new[] { ("Scannen und in Safari öffnen", MobileServer.CaUrlFor(ip)) },
+                "1. Safari: „Diese Website versucht, ein Konfigurationsprofil zu laden“ → Zulassen\n" +
+                "2. Einstellungen-App → ganz oben „Profil geladen“ → Installieren → iPhone-Code → Installieren → Fertig\n" +
+                "    (fehlt der Eintrag: Allgemein → VPN und Geräteverwaltung → „Tockpit Handy-Zugriff“; nach ca. 8 Minuten verfällt er, dann Schritt 1 wiederholen)\n" +
+                "3. Vertrauen einschalten – eigener Schritt, leicht zu übersehen:\n" +
+                "    Einstellungen → Allgemein → Info → ganz unten „Zertifikatsvertrauenseinstellungen“ → Schalter bei „Tockpit …“ ein → Fortfahren\n" +
+                "4. Hier „Verschlüsselte Verbindung (https)“ anhaken und speichern, dann im Sitzplan 📱 neu scannen.\n\n" +
+                "Ohne Schritt 3 meldet das iPhone „Diese Verbindung ist nicht privat“.\n" +
+                "Entfernen: Einstellungen → Allgemein → VPN und Geräteverwaltung → „Tockpit Handy-Zugriff“ → Profil entfernen.");
         }
 
         private static System.Collections.Generic.List<string> ReasonLines(string? text) =>
