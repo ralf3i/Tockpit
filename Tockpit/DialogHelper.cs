@@ -24,6 +24,38 @@ public static class DialogHelper
     public static Task<bool> ShowOkCancelAsync(Window owner, string text, string title, DialogIcon icon = DialogIcon.Warning)
         => MessageDialogWindow.ShowTwoButtonAsync(owner, text, title, icon, "OK", "Abbrechen");
 
+    /// <summary>Einzeilige Texteingabe; null bei Abbrechen/Esc.</summary>
+    public static async Task<string?> ShowInputAsync(Window owner, string prompt, string title)
+    {
+        var box = new TextBox { Margin = new Avalonia.Thickness(0, 8, 0, 12) };
+        var ok = new Button { Content = "OK", IsDefault = true, MinWidth = 80, Margin = new Avalonia.Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Abbrechen", IsCancel = true, MinWidth = 80 };
+        var win = new Window
+        {
+            Title = title, Width = 360, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Avalonia.Thickness(16),
+                Children =
+                {
+                    new TextBlock { Text = prompt },
+                    box,
+                    new StackPanel
+                    {
+                        Orientation = Avalonia.Layout.Orientation.Horizontal,
+                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+                        Children = { ok, cancel }
+                    }
+                }
+            }
+        };
+        ok.Click += (_, _) => win.Close(box.Text);
+        cancel.Click += (_, _) => win.Close(null);
+        win.Opened += (_, _) => box.Focus();
+        return await win.ShowDialog<string?>(owner);
+    }
+
     /// <param name="filters">Je Eintrag: Anzeigename + Dateiendungen ohne Punkt, z.B. ("Excel-Dateien", "xlsx")</param>
     public static async Task<string?> PickOpenFileAsync(Window owner, string title, params (string Name, string[] Patterns)[] filters)
     {

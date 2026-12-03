@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -21,6 +22,8 @@ namespace Tockpit
             SeatingExcelMaskBox.Text = settings.SeatingExcelMask;
             SeatingExcelMaskHint.Text = ExcelPathMask.Help;
             MoodleUrlBox.Text = settings.MoodleUrl;
+            PlusReasonsBox.Text = string.Join("\n", settings.PlusReasons);
+            MinusReasonsBox.Text = string.Join("\n", settings.MinusReasons);
             ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
             if (settings.Theme == "Dark")
                 ThemeDark.IsChecked = true;
@@ -122,8 +125,13 @@ namespace Tockpit
             _settings.Theme        = (ThemeDark?.IsChecked == true) ? "Dark" : "Light";
             _settings.MoodleUrl     = (MoodleUrlBox.Text ?? "").Trim();
             _settings.ExcelDebugLog = ExcelDebugLogCheck.IsChecked == true;
+            _settings.PlusReasons   = ReasonLines(PlusReasonsBox.Text);
+            _settings.MinusReasons  = ReasonLines(MinusReasonsBox.Text);
             Close(true);
         }
+
+        private static System.Collections.Generic.List<string> ReasonLines(string? text) =>
+            (text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
         private void CancelBtn_Click(object? sender, RoutedEventArgs e)
         {

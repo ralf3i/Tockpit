@@ -171,6 +171,29 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Mitarbeit -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Mitarbeit" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <Grid ColumnDefinitions="*,12,*" Margin="0,0,0,4">
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Classes="settings-label" Text="Gründe für „−“ (einer pro Zeile)"/>
+                                        <TextBox x:Name="MinusReasonsBox" Classes="settings-box" Height="78"
+                                                 AcceptsReturn="True" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Classes="settings-label" Text="Gründe für „+“ (einer pro Zeile)"/>
+                                        <TextBox x:Name="PlusReasonsBox" Classes="settings-box" Height="78"
+                                                 AcceptsReturn="True" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Classes="hint-text"
+                                           Text="Werden beim „+“ bzw. „−“ zur Auswahl angeboten. Der Grund wird als Kommentar in der Excel-Zelle gespeichert."/>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Diagnose -->
                         <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
                                 Padding="16,12" Margin="0,0,0,12">

@@ -34,9 +34,21 @@ namespace Tockpit
 
         private readonly Dictionary<int, int> _scores = new();
         private readonly Dictionary<int, int> _cumulativeScores = new();
+        // Anzahl aller "+" bzw. "−" je Schüler aus FRÜHEREN Stunden (ohne heutige Spalte);
+        // die heutigen kommen live über CountGiven dazu.
+        private readonly Dictionary<int, int> _pastPlus = new();
+        private readonly Dictionary<int, int> _pastMinus = new();
+        private readonly Dictionary<int, TextBlock> _plusTotalLabels = new();
+        private readonly Dictionary<int, TextBlock> _minusTotalLabels = new();
+        // Gründe der "+"/"−"-Bewertungen dieser Stunde, je Schüler; landen als Kommentar in der Excel-Zelle
+        private readonly Dictionary<int, List<string>> _reasons = new();
         private readonly Dictionary<int, Point> _positions = new();
 
         private readonly Dictionary<int, TextBlock> _scoreLabels = new();
+        private readonly Dictionary<int, Button> _plusBtns = new();
+        private readonly Dictionary<int, Button> _minusBtns = new();
+        // max. Anzahl "+" bzw. "−" je Schüler und Stunde (Datumsspalte)
+        private const int MaxPerDirection = 2;
         private readonly Dictionary<int, AvImage> _photoImages = new();
         // Kartenbreite (150) minus linker/rechter photoBorder-Margin (8+8) - siehe CreateCard.
         private const double PhotoBoxWidth = 134;
@@ -62,6 +74,9 @@ namespace Tockpit
         private readonly string _dataDir;
         // liefert die aktuelle Namensmaske aus den Einstellungen (für den ✨-Button)
         private readonly Func<string>? _excelPathMask;
+        // liefern die Standard-Gründe für "+" bzw. "−" aus den Einstellungen
+        private readonly Func<IReadOnlyList<string>>? _plusReasonOptions;
+        private readonly Func<IReadOnlyList<string>>? _minusReasonOptions;
         private string SeatingDir => Path.Combine(_dataDir, "Seating");
         private string PositionFile => Path.Combine(SeatingDir, _lessonKey + "_pos.json");
         private string ExcelPathFile => Path.Combine(SeatingDir, _lessonKey + "_xlpath.txt");
@@ -82,10 +97,14 @@ namespace Tockpit
                              WebUntisService service,
                              string globalPhotoFolder = "",
                              string dataDir = "",
-                             Func<string>? excelPathMask = null)
+                             Func<string>? excelPathMask = null,
+                             Func<IReadOnlyList<string>>? plusReasonOptions = null,
+                             Func<IReadOnlyList<string>>? minusReasonOptions = null)
         {
             InitializeComponent();
             _excelPathMask = excelPathMask;
+            _plusReasonOptions = plusReasonOptions;
+            _minusReasonOptions = minusReasonOptions;
             _lesson = allLessons.First();
             _students = students;
             _service = service;
@@ -431,6 +450,9 @@ namespace Tockpit
                     var raw = ws.Cells[row, targetCol].Value;
                     if (raw != null && double.TryParse(raw.ToString(), out double d))
                         _scores[sid] = (int)d;
+                    var note = ws.Cells[row, targetCol].Comment?.Text;
+                    if (!string.IsNullOrWhiteSpace(note))
+                        _reasons[sid] = note.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
                 }
                 StatusLabel.Text = $"📊 Werte geladen ({_dateStr})";
             }
@@ -443,6 +465,8 @@ namespace Tockpit
         private void LoadCumulativeScoresFromExcel()
         {
             _cumulativeScores.Clear();
+            _pastPlus.Clear();
+            _pastMinus.Clear();
             var path = ExcelFilePath;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
             try
@@ -457,14 +481,19 @@ namespace Tockpit
                 for (int row = 2; row <= lastRow; row++)
                 {
                     if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
-                    int sum = 0;
+                    int sum = 0, plus = 0, minus = 0;
                     for (int c = 4; c <= lastCol; c++)
                     {
                         var raw = ws.Cells[row, c].Value;
-                        if (raw != null && double.TryParse(raw.ToString(), out double d))
-                            sum += (int)d;
+                        if (raw == null || !double.TryParse(raw.ToString(), out double d)) continue;
+                        sum += (int)d;
+                        if ((ws.Cells[1, c].Value?.ToString() ?? "") == _dateStr) continue;
+                        var (p, m) = CountPlusMinus((int)d, ws.Cells[row, c].Comment?.Text);
+                        plus += p; minus += m;
                     }
                     _cumulativeScores[sid] = sum;
+                    _pastPlus[sid] = plus;
+                    _pastMinus[sid] = minus;
                 }
             }
             catch { }
@@ -499,6 +528,10 @@ namespace Tockpit
         {
             SeatingCanvas.Children.Clear();
             _scoreLabels.Clear();
+            _plusBtns.Clear();
+            _minusBtns.Clear();
+            _plusTotalLabels.Clear();
+            _minusTotalLabels.Clear();
             _photoImages.Clear();
             _initialsLabels.Clear();
             _selectedCards.Clear();
@@ -578,7 +611,7 @@ namespace Tockpit
             var card = new AvBorder
             {
                 Width = 150,
-                Height = 190,
+                Height = 204,
                 CornerRadius = new CornerRadius(10),
                 Background = new SolidColorBrush(TintColor(R("SW_CardBg").Color, CumulativeStatusColor(cumulative), 0.30)),
                 BorderBrush = new SolidColorBrush(CumulativeStatusColor(cumulative)),
@@ -592,6 +625,7 @@ namespace Tockpit
             var outer = new Grid();
             outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(112) });
             outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
             outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
 
             // Photo
@@ -669,8 +703,32 @@ namespace Tockpit
             var plus = MakeScoreBtn("+", student.Id, +1);
             Grid.SetColumn(plus, 2); scoreRow.Children.Add(plus);
 
-            Grid.SetRow(scoreRow, 2);
+            Grid.SetRow(scoreRow, 3);
             outer.Children.Add(scoreRow);
+
+            // Gesamtzahl aller "−" (rot, über dem "−") und "+" (grün, über dem "+")
+            var totalsRow = new Grid { Margin = new Thickness(6, 0, 6, 0) };
+            totalsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            totalsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+            totalsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            TextBlock TotalLabel(Color c) => new()
+            {
+                FontSize = 11,
+                FontWeight = FontWeight.Bold,
+                Foreground = new SolidColorBrush(c),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom,
+            };
+            var minusTotal = TotalLabel(Color.FromRgb(198, 40, 40));
+            minusTotal.HorizontalAlignment = HorizontalAlignment.Left;
+            var plusTotal = TotalLabel(Color.FromRgb(46, 125, 50));
+            Grid.SetColumn(minusTotal, 0); totalsRow.Children.Add(minusTotal);
+            Grid.SetColumn(plusTotal, 2); totalsRow.Children.Add(plusTotal);
+            _minusTotalLabels[student.Id] = minusTotal;
+            _plusTotalLabels[student.Id] = plusTotal;
+            UpdateTotals(student.Id);
+            Grid.SetRow(totalsRow, 2);
+            outer.Children.Add(totalsRow);
 
             card.Child = outer;
 
@@ -811,6 +869,98 @@ namespace Tockpit
             int v = _scores.GetValueOrDefault(id);
             tb.Text = v.ToString("+0;-0;0");
             tb.Foreground = ScoreColor(v);
+            var reasons = _reasons.GetValueOrDefault(id);
+            ToolTip.SetTip(tb, reasons is { Count: > 0 } ? string.Join("\n", reasons) : null);
+            UpdateScoreButtons(id);
+            UpdateTotals(id);
+        }
+
+        // Anzahl "+"/"−" einer Zelle: aus den Kommentarzeilen ("+ …"/"− …"), mindestens aber
+        // so viele, wie der Saldo hergibt (ältere Werte ohne Gründe).
+        private static (int Plus, int Minus) CountPlusMinus(int value, string? comment)
+        {
+            var lines = (comment ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            int p = lines.Count(l => l.StartsWith("+"));
+            int m = lines.Count(l => l.StartsWith("−") || l.StartsWith("-"));
+            return (Math.Max(p, Math.Max(0, value)), Math.Max(m, Math.Max(0, -value)));
+        }
+
+        private void UpdateTotals(int id)
+        {
+            if (_plusTotalLabels.TryGetValue(id, out var p))
+            {
+                int n = _pastPlus.GetValueOrDefault(id) + CountGiven(id, +1);
+                p.Text = $"+{n}";
+                ToolTip.SetTip(p, $"Gesamt: {n}× „+“");
+            }
+            if (_minusTotalLabels.TryGetValue(id, out var m))
+            {
+                int n = _pastMinus.GetValueOrDefault(id) + CountGiven(id, -1);
+                m.Text = $"−{n}";
+                ToolTip.SetTip(m, $"Gesamt: {n}× „−“");
+            }
+        }
+
+        // Anzahl vergebener "+" bzw. "−" in dieser Stunde: aus den Gründen ("+ …"/"− …");
+        // ohne Gründe (ältere Excel-Werte) liefert zumindest der Saldo eine Untergrenze.
+        private int CountGiven(int id, int delta)
+        {
+            var prefix = delta > 0 ? "+" : "−";
+            int fromReasons = _reasons.GetValueOrDefault(id)?.Count(r => r.StartsWith(prefix)) ?? 0;
+            int fromScore = Math.Max(0, delta > 0 ? _scores.GetValueOrDefault(id) : -_scores.GetValueOrDefault(id));
+            return Math.Max(fromReasons, fromScore);
+        }
+
+        private bool CanAdd(int id, int delta) => CountGiven(id, delta) < MaxPerDirection;
+
+        private void UpdateScoreButtons(int id)
+        {
+            if (_plusBtns.TryGetValue(id, out var p)) SetLimitState(p, CanAdd(id, +1), "+");
+            if (_minusBtns.TryGetValue(id, out var m)) SetLimitState(m, CanAdd(id, -1), "−");
+        }
+
+        // nicht IsEnabled=false: deaktivierte Buttons zeigen keinen Tooltip
+        private static void SetLimitState(Button btn, bool enabled, string sign)
+        {
+            btn.Opacity = enabled ? 1.0 : 0.3;
+            btn.Cursor = new Cursor(enabled ? StandardCursorType.Hand : StandardCursorType.Arrow);
+            ToolTip.SetTip(btn, enabled ? null : $"Maximum erreicht: {MaxPerDirection}× „{sign}“ pro Stunde");
+        }
+
+        // Grund wird mit Vorzeichen gemerkt ("+ Gute Frage", "− Handy"), damit im Excel-Kommentar
+        // erkennbar bleibt, wofür er war.
+        private void AddScore(int studentId, int delta, string reason)
+        {
+            if (!CanAdd(studentId, delta)) return;
+            _scores[studentId] = _scores.GetValueOrDefault(studentId) + delta;
+            if (!_reasons.TryGetValue(studentId, out var list))
+                _reasons[studentId] = list = new List<string>();
+            list.Add($"{(delta > 0 ? "+" : "−")} {reason}");
+            RefreshScoreLabel(studentId);
+        }
+
+        // "+"/"−" fragen nach dem Grund: Standardtexte aus den Einstellungen + eigener Text.
+        // Menü wird bei jedem Klick frisch gebaut (Einstellungen können sich geändert haben)
+        // und erst danach geöffnet – Einträge erst in "Opening" zu setzen ergibt ein leeres Mini-Popup.
+        private void ShowReasonMenu(Button btn, int studentId, int delta)
+        {
+            var options = (delta > 0 ? _plusReasonOptions : _minusReasonOptions)?.Invoke() ?? Array.Empty<string>();
+            var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            foreach (var reason in options)
+            {
+                var item = new MenuItem { Header = reason };
+                item.Click += (_, _) => AddScore(studentId, delta, reason);
+                flyout.Items.Add(item);
+            }
+            if (flyout.Items.Count > 0) flyout.Items.Add(new Separator());
+            var custom = new MenuItem { Header = "✏️ Eigener Text …" };
+            custom.Click += async (_, _) =>
+            {
+                var text = await DialogHelper.ShowInputAsync(this, $"Grund für {(delta > 0 ? "+1" : "−1")}:", "Eigener Grund");
+                if (!string.IsNullOrWhiteSpace(text)) AddScore(studentId, delta, text.Trim());
+            };
+            flyout.Items.Add(custom);
+            flyout.ShowAt(btn);
         }
 
         // Avalonias Standard-Button-Template respektiert Background/CornerRadius bereits direkt -
@@ -828,16 +978,14 @@ namespace Tockpit
                 Foreground = Brushes.White,
                 Background = bgBrush,
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(17),
+                CornerRadius = new CornerRadius(7),
                 Width = 34,
                 Height = 34,
                 Cursor = new Cursor(StandardCursorType.Hand),
             };
-            btn.Click += (_, e) =>
-            {
-                _scores[studentId] = _scores.GetValueOrDefault(studentId) + delta;
-                RefreshScoreLabel(studentId);
-            };
+            btn.Click += (_, _) => { if (CanAdd(studentId, delta)) ShowReasonMenu(btn, studentId, delta); };
+            (delta > 0 ? _plusBtns : _minusBtns)[studentId] = btn;
+            SetLimitState(btn, CanAdd(studentId, delta), delta > 0 ? "+" : "−");
             return btn;
         }
 
@@ -1066,6 +1214,7 @@ namespace Tockpit
         private async void ResetScores_Click(object? sender, RoutedEventArgs e)
         {
             if (!await DialogHelper.ShowConfirmAsync(this, "Alle heutigen Mitarbeitswerte auf 0?", "Heutige Bewertungen zurücksetzen")) return;
+            _reasons.Clear();
             foreach (var s in _students) { _scores[s.Id] = 0; RefreshScoreLabel(s.Id); }
         }
 
@@ -1159,6 +1308,11 @@ namespace Tockpit
                             score > 0 ? System.Drawing.Color.FromArgb(27, 94, 32) :
                             score < 0 ? System.Drawing.Color.FromArgb(183, 28, 28) :
                                         System.Drawing.Color.Black);
+
+                        // Gründe der Bewertungen als Kommentar (Hinweis) an der Zelle
+                        if (cell.Comment != null) ws.Comments.Remove(cell.Comment);
+                        if (_reasons.TryGetValue(sid, out var reasons) && reasons.Count > 0)
+                            ws.Comments.Add(cell, string.Join("\n", reasons), "Tockpit").AutoFit = true;
                     }
                 }
 

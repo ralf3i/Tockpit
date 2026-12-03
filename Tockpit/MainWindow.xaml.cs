@@ -481,6 +481,8 @@ namespace Tockpit
                 MoodleUrl       = _settings.MoodleUrl,
                 ExcelDebugLog   = _settings.ExcelDebugLog,
                 SeatingExcelMask = _settings.SeatingExcelMask,
+                PlusReasons     = new List<string>(_settings.PlusReasons),
+                MinusReasons    = new List<string>(_settings.MinusReasons),
             };
             var win = new SettingsWindow(settingsCopy);
             if (await win.ShowDialog<bool>(this))
@@ -492,6 +494,8 @@ namespace Tockpit
                 _settings.MoodleUrl       = settingsCopy.MoodleUrl;
                 _settings.ExcelDebugLog   = settingsCopy.ExcelDebugLog;
                 _settings.SeatingExcelMask = settingsCopy.SeatingExcelMask;
+                _settings.PlusReasons     = settingsCopy.PlusReasons;
+                _settings.MinusReasons    = settingsCopy.MinusReasons;
                 SaveSettings();
                 UpdateSettingsTooltip();
                 ThemeManager.Apply(_settings.Theme);
@@ -1747,7 +1751,9 @@ namespace Tockpit
             { existing.Activate(); return; }
             var win = new SeatingWindow(lessonGroup, students, _service,
             globalPhotoFolder: GlobalPhotoFolder, dataDir: DataDir,
-            excelPathMask: () => _settings.SeatingExcelMask);
+            excelPathMask: () => _settings.SeatingExcelMask,
+            plusReasonOptions: () => _settings.PlusReasons,
+            minusReasonOptions: () => _settings.MinusReasons);
             win.Closed += (s, e) => _seatingWindows.Remove(key);
             _seatingWindows[key] = win;
             WindowPlacement.Attach(win, "Sitzplan", this);
@@ -1915,6 +1921,9 @@ namespace Tockpit
         public string WerkstaetteListPath { get; set; } = "";
         // Namensmaske für Sitzplan-Excel-Dateien (✨-Button im Sitzplan), siehe ExcelPathMask
         public string SeatingExcelMask { get; set; } = "";
+        // Auswahl beim "+"/"−" im Sitzplan; der gewählte Grund landet als Kommentar in der Excel-Zelle
+        public List<string> PlusReasons { get; set; } = new() { "Gute Antwort", "Gute Frage", "Hilft anderen", "Aufgabe gut" };
+        public List<string> MinusReasons { get; set; } = new() { "Kann nicht antworten", "Stört", "Spielt", "Handy", "Aufgabe mies" };
 
         private static readonly string _appDataDefault = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
