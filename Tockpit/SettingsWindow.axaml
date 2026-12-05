@@ -83,17 +83,17 @@
                                 </Grid>
                                 <TextBlock Classes="hint-text"
                                            Text="Relativer Pfad moeglich, z.B. .\Daten (relativ zur EXE). Standard: %AppData%\Tockpit"/>
-                                <TextBlock Classes="settings-label" Text="Sitzplan-Excel: Namensmaske (✨-Button im Sitzplan)"/>
+                                <TextBlock Classes="settings-label" Text="❗ Sitzplan-Excel: Namensmaske"/>
                                 <TextBox x:Name="SeatingExcelMaskBox" Classes="settings-box" Margin="0,0,0,4"
                                          Watermark="/Users/ralf/HTL/Klassen/2026_27/&lt;Class&gt;/Tockpit.xlsx"/>
                                 <TextBlock x:Name="SeatingExcelMaskHint" Classes="hint-text"/>
-                                <TextBlock Classes="settings-label" Text="Foto-Ordner (Basis, Unterordner pro Klasse)"/>
+                                <TextBlock Classes="settings-label" Text="❗ Foto-Ordner (Basis, Unterordner pro Klasse)"/>
                                 <Grid Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="PhotoPathBox" Classes="settings-box"
+                                    <TextBox x:Name="PhotoPathBox" Classes="settings-box" Watermark="/Users/ralf/HTL/Klassen/2026_27/Fotos"
                                              ToolTip.Tip="Absoluter oder relativer Pfad."/>
                                     <Button Grid.Column="1" Classes="browse-btn" Content="..."
                                             Click="BrowsePhotoPath_Click" ToolTip.Tip="Ordner waehlen"/>

@@ -77,7 +77,7 @@ namespace Tockpit
         private readonly List<string> _photoLog = new();
 
         private readonly string _dataDir;
-        // liefert die aktuelle Namensmaske aus den Einstellungen (für den ✨-Button)
+        // liefert die aktuelle Namensmaske aus den Einstellungen (Excel-Prüfung beim Öffnen, ✨ in den Klasseneinstellungen)
         private readonly Func<string>? _excelPathMask;
         // liefern die Standard-Gründe für "+" bzw. "−" aus den Einstellungen
         private readonly Func<IReadOnlyList<string>>? _plusReasonOptions;

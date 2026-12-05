@@ -97,6 +97,13 @@ namespace Tockpit
                         "Die Namensmaske ist noch nicht gesetzt – ohne sie musst du die Datei in jedem Sitzplan von Hand wählen.\n\n" +
                         "⚙ Einstellungen → Files/Pfade",
                         "Namensmaske fehlt");
+                if (string.IsNullOrWhiteSpace(_settings.PhotoFolder))
+                    await DialogHelper.ShowMessageAsync(this,
+                        "Bitte den Foto-Ordner setzen!\n\n" +
+                        "Ohne Foto-Ordner zeigt der Sitzplan keine Fotos. Tockpit lädt die Fotos von WebUntis " +
+                        "und legt sie dort in einem Unterordner je Klasse ab.\n\n" +
+                        "⚙ Einstellungen → Files/Pfade → Foto-Ordner",
+                        "Foto-Ordner fehlt");
             };
         }
 
@@ -1957,7 +1964,7 @@ namespace Tockpit
         // CSV-Liste Kurzzeichen -> Werkstätte ja/nein (z.B. aus "Liste_MU.xlsx" konvertiert,
         // siehe WerkstaetteDirectory), für die Werkstätte/Theorie-Kennzeichnung in Auswertungen.
         public string WerkstaetteListPath { get; set; } = "";
-        // Namensmaske für Sitzplan-Excel-Dateien (✨-Button im Sitzplan), siehe ExcelPathMask
+        // Namensmaske für Sitzplan-Excel-Dateien (beim Öffnen des Sitzplans und ✨ in den Klasseneinstellungen), siehe ExcelPathMask
         public string SeatingExcelMask { get; set; } = "";
         // Auswahl beim "+"/"−" im Sitzplan; der gewählte Grund landet als Kommentar in der Excel-Zelle
         // Handy-Zugriff: Webserver im lokalen Netz, Zugang nur mit MobileToken in der URL
