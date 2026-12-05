@@ -1106,17 +1106,25 @@ namespace Tockpit
             Grid.SetColumn(stripe, 0); ig.Children.Add(stripe);
             var classNames = string.Join(", ", group.SelectMany(g => g.Classes).Select(c => c.Name).Distinct());
             var stack = new StackPanel { Margin = new Thickness(5, 3, 3, 3), IsHitTestVisible = false };
-            var subjText = (cancelled ? "X " : "") + subject + (isDouble ? " x2" : "");
-            stack.Children.Add(new TextBlock
+            // Erste Zeile: "Klasse - Fach" ("X" = entfallen); heißen Klasse und Fach gleich
+            // (z. B. Lerncafe), nur einmal
+            TextBlock MainLine(string text) => new()
             {
-                Text = subjText,
+                Text = text,
                 FontWeight = FontWeight.Bold,
                 FontSize = 12,
                 Foreground = new SolidColorBrush(cancelled ? Color.FromRgb(180, 30, 30) : Color.FromRgb(20, 30, 60)),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextDecorations = cancelled ? TextDecorations.Strikethrough : null,
                 IsHitTestVisible = false
-            });
+            };
+            string title;
+            if (classNames == "" || classNames.Contains(subject, StringComparison.OrdinalIgnoreCase)
+                || subject.Contains(classNames, StringComparison.OrdinalIgnoreCase))
+                title = classNames.Length > subject.Length ? classNames : subject;
+            else
+                title = $"{classNames} - {subject}";
+            stack.Children.Add(MainLine((cancelled ? "X " : "") + title + (isDouble ? " x2" : "")));
             if (longName != subject)
                 stack.Children.Add(new TextBlock
                 {
@@ -1128,7 +1136,6 @@ namespace Tockpit
                     IsHitTestVisible = false,
                     FontStyle = FontStyle.Italic
                 });
-            if (classNames != "") stack.Children.Add(new TextBlock { Text = classNames, FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(80, 100, 140)), TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false });
             if (room != "") stack.Children.Add(new TextBlock { Text = room, FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(80, 100, 140)), TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false });
             if (teacher != "") stack.Children.Add(new TextBlock { Text = teacher, FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(80, 100, 140)), TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false });
             Grid.SetColumn(stack, 1); ig.Children.Add(stack);
