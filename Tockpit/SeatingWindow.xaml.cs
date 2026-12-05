@@ -100,10 +100,11 @@ namespace Tockpit
             new() { Interval = TimeSpan.FromMilliseconds(200) };
         private const double CardW = 150, CardH = 204;
 
+        private string _excelFilePath = "";
         public string ExcelFilePath
         {
-            get => (ExcelPathBox.Text ?? "").Trim();
-            set => ExcelPathBox.Text = value;
+            get => _excelFilePath;
+            set => _excelFilePath = (value ?? "").Trim();
         }
 
         // ── Constructor ───────────────────────────────────────────────────────
@@ -328,33 +329,6 @@ namespace Tockpit
                 codes,
                 (MobileServer.HttpsActive ? "🔒 Verschlüsselt (https). " : "Unverschlüsselt (http). ") +
                 "Die Seite zeigt immer den gerade offenen Sitzplan. Als App: in Safari Teilen → „Zum Home-Bildschirm“.");
-        }
-
-        // ── Excel-Pfad: automatisch aus der Namensmaske (Einstellungen) ───────
-        private async void AutoExcelPathBtn_Click(object? sender, RoutedEventArgs e)
-        {
-            var mask = _excelPathMask?.Invoke() ?? "";
-            var classes = string.Join("-", _lesson.Classes.Select(c => c.Name));
-            var subj = string.Join("-", _lesson.Subjects.Select(s => s.Name));
-            var day = _lesson.ParsedDate.DayOfWeek.ToString().ToUpperInvariant();
-            var path = ExcelPathMask.Expand(mask, classes, day, subj, out var error);
-            if (path == null)
-            {
-                await DialogHelper.ShowMessageAsync(this, error, "Namensmaske", DialogIcon.Warning);
-                return;
-            }
-            ExcelFilePath = path;
-        }
-
-        // ── Excel-Pfad: Datei direkt wählen ──────────────────────────────────
-        private async void BrowseExcelBtn_Click(object? sender, RoutedEventArgs e)
-        {
-            var current = ExcelFilePath;
-            var fileName = await DialogHelper.PickSaveFileAsync(this,
-                $"Excel-Datei für {_lessonKey} wählen",
-                string.IsNullOrEmpty(current) ? null : Path.GetFileName(current),
-                ("Excel-Dateien", new[] { "xlsx" }));
-            if (fileName != null) ExcelFilePath = fileName;
         }
 
         // ── Excel-Pfad: von MainWindow-Kontextmenü setzen ─────────────────────
@@ -1427,7 +1401,7 @@ namespace Tockpit
         {
             if (string.IsNullOrEmpty(ExcelFilePath))
             {
-                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst einen Excel-Pfad über '✨' (Auto) oder '📄 Datei' setzen.",
+                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst unter ⚙ → Klasseneinstellungen einen Excel-Pfad setzen.",
                     "Kein Pfad");
                 return;
             }

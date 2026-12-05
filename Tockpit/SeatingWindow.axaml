@@ -54,15 +54,7 @@
                     <TextBlock x:Name="StatusLabel" Foreground="#FFB74D" FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,0,0" Grid.Row="1">
-                    <Button x:Name="ResetBtn" Content="↺ Reset ▾" Classes="tb" Background="#5C4A1E">
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuItem Header="⊞ Kartenpositionen zurücksetzen" Click="ResetPositions_Click"/>
-                                <MenuItem Header="↺ Heutige Bewertungen zurücksetzen" Click="ResetScores_Click"/>
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                    <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="15,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"
+                    <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="0,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"
                             ToolTip.Tip="Speichert die Bewertungen und öffnet die Excel-Datei"/>
                     <Button x:Name="MobileQrBtn" Content="📱 Handy" Classes="tb" Background="#00897B" Margin="0,0,10,0" Padding="10,3"
                             Click="MobileQrBtn_Click" ToolTip.Tip="Handy verbinden: QR-Code für die Mitarbeit am Handy"/>
@@ -77,6 +69,17 @@
                             Margin="2,0,8,0" Padding="8,3" Click="ZoomInBtn_Click"  ToolTip.Tip="Vergrößern (+10%)"/>
                     <Button x:Name="ZoomResetBtn" Content="↺100%" Classes="tb" Background="#455A64"
                             Margin="0,0,10,0" Padding="8,3" Click="ZoomResetBtn_Click" ToolTip.Tip="Zoom auf 100% zurücksetzen"/>
+                    <Button x:Name="SettingsBtn" Content="⚙ Settings ▾" Classes="tb" Background="#455A64" Margin="0,0,10,0"
+                            ToolTip.Tip="Einstellungen dieses Sitzplans">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="⚙ Klasseneinstellungen …" Click="ClassSettings_Click"/>
+                                <Separator/>
+                                <MenuItem Header="⊞ Kartenpositionen zurücksetzen" Click="ResetPositions_Click"/>
+                                <MenuItem Header="↺ Heutige Bewertungen zurücksetzen" Click="ResetScores_Click"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button x:Name="CloseBtn"    Content="✕"                           Classes="tb" Background="#555"    Click="CloseBtn_Click"/>
                 </StackPanel>
             </Grid>
@@ -93,37 +96,15 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="📊 Excel:" Foreground="{DynamicResource SW_LabelFg}"
-                           FontSize="11" FontFamily="Segoe UI"
-                           VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox x:Name="ExcelPathBox" Grid.Column="1" Width="440"
-                         FontSize="11" FontFamily="Consolas"
-                         Background="{DynamicResource SW_ExcelInputBg}"
-                         Foreground="{DynamicResource SW_ExcelInputFg}"
-                         BorderBrush="{DynamicResource SW_ExcelBorder}"
-                         BorderThickness="1" Padding="5,3" VerticalAlignment="Center"
-                         ToolTip.Tip="Pfad zur Excel-Datei – direkt eingeben oder über die Buttons wählen"/>
-                <Button x:Name="AutoExcelPathBtn" Grid.Column="2" Content="✨"
-                        Classes="tb" Background="#37474F"
-                        Margin="5,0,3,0" Padding="10,3" Click="AutoExcelPathBtn_Click"
-                        ToolTip.Tip="Auto: Dateiname aus der Namensmaske in den Einstellungen erzeugen"/>
-                <Button x:Name="BrowseExcelBtn" Grid.Column="3" Content="📄 Datei"
-                        Classes="tb" Background="#2E75B6"
-                        Margin="0,0,0,0" Padding="10,3" Click="BrowseExcelBtn_Click"
-                        ToolTip.Tip="Bestehende oder neue Excel-Datei direkt wählen"/>
-                <TextBox x:Name="SearchBox" Grid.Column="4" Width="200" Margin="16,0,0,0" VerticalAlignment="Center"
+                <TextBox x:Name="SearchBox" Grid.Column="0" Width="200" VerticalAlignment="Center"
                          FontSize="11" Padding="8,3" Watermark="🔍 Schüler suchen"
                          TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
-                         ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren"/>
+                         ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren. Hotkey: ⌘F (Mac) bzw. Strg+F (Windows)"/>
                 <!-- Leiste ist immer dunkel: Checkboxen im dunklen Fluent-Schema, sonst werden Text/Haken
                      bei Hover und angehakt dunkel und sind kaum lesbar -->
-                <ThemeVariantScope Grid.Column="5" RequestedThemeVariant="Dark" Margin="16,0,0,0" VerticalAlignment="Center">
+                <ThemeVariantScope Grid.Column="1" RequestedThemeVariant="Dark" Margin="16,0,0,0" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                     <CheckBox x:Name="HideAbsentCheck" Content="Abwesende ausblenden" FontSize="11"
                               Foreground="{DynamicResource SW_LabelFg}" Margin="0,0,14,0"
