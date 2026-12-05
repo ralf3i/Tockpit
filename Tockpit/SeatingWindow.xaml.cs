@@ -179,6 +179,7 @@ namespace Tockpit
 
             Opened += async (_, _) =>
             {
+                await CheckExcelFileAsync();
                 LoadPhotosFromFolder();
                 await FetchMissingPhotosAsync();
             };

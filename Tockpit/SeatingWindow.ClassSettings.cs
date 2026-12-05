@@ -8,6 +8,57 @@ namespace Tockpit
     // ⚙ → Klasseneinstellungen: Excel-Datei dieser Stunde (✨ aus der Namensmaske, 📄 Datei wählen)
     public partial class SeatingWindow
     {
+        // Excel-Pfad aus der Namensmaske (Einstellungen); null + error, wenn keine/ungültige Maske
+        private string? PathFromMask(out string error)
+        {
+            var classes = string.Join("-", _lesson.Classes.Select(c => c.Name));
+            var subj = string.Join("-", _lesson.Subjects.Select(s => s.Name));
+            var day = _lesson.ParsedDate.DayOfWeek.ToString().ToUpperInvariant();
+            return ExcelPathMask.Expand(_excelPathMask?.Invoke() ?? "", classes, day, subj, out error);
+        }
+
+        // Beim Öffnen: Gibt es die Excel-Datei?
+        // - Pfad gesetzt, Datei fehlt → nur Info, Datei wird neu erzeugt
+        // - kein Pfad, Namensmaske gesetzt → anbieten, sie anhand der Maske anzulegen (Abbrechen = alles wie bisher)
+        private async Task CheckExcelFileAsync()
+        {
+            if (!string.IsNullOrEmpty(ExcelFilePath))
+            {
+                if (File.Exists(ExcelFilePath)) return;
+                await DialogHelper.ShowMessageAsync(this,
+                    $"Die Excel-Datei für diesen Sitzplan fehlt:\n{ExcelFilePath}\n\nSie wird neu erzeugt.",
+                    "Excel-Datei fehlt");
+                await SaveXlsxAsync(silent: true);
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_excelPathMask?.Invoke())) return;   // Hinweis kommt beim Programmstart
+
+            var path = PathFromMask(out var error);
+            if (path == null)
+            {
+                await DialogHelper.ShowMessageAsync(this, error, "Namensmaske", DialogIcon.Warning);
+                return;
+            }
+            if (File.Exists(path))
+            {
+                // Datei laut Maske gibt es schon → einfach verwenden
+                ExcelFilePath = path;
+                try { File.WriteAllText(ExcelPathFile, path); } catch { }
+                LoadScoresFromExcel();
+                LoadCumulativeScoresFromExcel();
+                BuildCards();
+                LoadPhotosFromFolder();
+                return;
+            }
+            if (!await DialogHelper.ShowOkCancelAsync(this,
+                    $"Die Excel-Datei für diesen Sitzplan ist nicht vorhanden.\n\nSie wird anhand der Namensmaske erzeugt:\n{path}",
+                    "Excel-Datei erzeugen", DialogIcon.Question))
+                return;
+            ExcelFilePath = path;
+            try { File.WriteAllText(ExcelPathFile, path); } catch { }
+            await SaveXlsxAsync(silent: true);
+        }
+
         private async void ClassSettings_Click(object? sender, RoutedEventArgs e)
         {
             var pathBox = new TextBox
@@ -50,10 +101,7 @@ namespace Tockpit
 
             autoBtn.Click += async (_, _) =>
             {
-                var classes = string.Join("-", _lesson.Classes.Select(c => c.Name));
-                var subj = string.Join("-", _lesson.Subjects.Select(s => s.Name));
-                var day = _lesson.ParsedDate.DayOfWeek.ToString().ToUpperInvariant();
-                var path = ExcelPathMask.Expand(_excelPathMask?.Invoke() ?? "", classes, day, subj, out var error);
+                var path = PathFromMask(out var error);
                 if (path == null) await DialogHelper.ShowMessageAsync(win, error, "Namensmaske", DialogIcon.Warning);
                 else pathBox.Text = path;
             };

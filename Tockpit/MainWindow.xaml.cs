@@ -86,6 +86,18 @@ namespace Tockpit
             _service.OnProgress += msg => Dispatcher.UIThread.Invoke(() => StudentCountLabel.Text = msg);
             Closing += (_, _) => SaveSettings();
             Opened += (_, _) => TryAutoLogin();
+            Opened += async (_, _) =>
+            {
+                if (string.IsNullOrWhiteSpace(_settings.SeatingExcelMask))
+                    await DialogHelper.ShowMessageAsync(this,
+                        "Die Namensmaske für die Excel-Dateien ist noch nicht gesetzt.\n\n" +
+                        "Tockpit legt für jede Klasse/Fach eine eigene Excel-Datei für Bewertungen (z. B. Mitarbeit) an. " +
+                        "Default-Name und -Pfad der Datei legt die Namensmaske in den Einstellungen fest, " +
+                        "z. B. …/2026_27/<Class>/Mitarbeit_<Subject>.xlsx.\n\n" +
+                        "Die Namensmaske ist noch nicht gesetzt – ohne sie musst du die Datei in jedem Sitzplan von Hand wählen.\n\n" +
+                        "⚙ Einstellungen → Files/Pfade",
+                        "Namensmaske fehlt");
+            };
         }
 
         // Ist "Passwort merken" aktiv (Benutzername + gespeichertes Passwort vorhanden), meldet sich
