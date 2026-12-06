@@ -275,10 +275,32 @@ namespace Tockpit
         private async void MainBrowseFolderBtn_Click(object? sender, RoutedEventArgs e)
         => await OpenSettingsWindowAsync();
 
+        /// <summary>
+        /// Macht aus der Server-Eingabe den reinen Hostnamen: ohne "https://", ohne Pfad, "/" am Ende,
+        /// Abfrage oder Leerzeichen. Steht in einer eingefügten WebUntis-URL "school=…", wird die Schule mitgeliefert.
+        /// </summary>
+        internal static string NormalizeServer(string input, out string? school)
+        {
+            school = null;
+            var s = input.Trim();
+            var m = System.Text.RegularExpressions.Regex.Match(s, @"[?&#]school=([^&#/]+)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success) school = Uri.UnescapeDataString(m.Groups[1].Value.Replace('+', ' ')).Trim();
+            int scheme = s.IndexOf("://", StringComparison.Ordinal);
+            if (scheme >= 0) s = s[(scheme + 3)..];
+            int cut = s.IndexOfAny(new[] { '/', '?', '#', ' ' });
+            if (cut >= 0) s = s[..cut];
+            return s.TrimEnd('.').ToLowerInvariant();
+        }
+
         private async void LoginBtn_Click(object? sender, RoutedEventArgs e)
         {
             LoginError.Text = "";
-            var school = SchoolBox.Text?.Trim() ?? ""; var server = ServerBox.Text?.Trim() ?? "";
+            // Eingabe ausbessern ("https://bulme.webuntis.com/WebUntis/?school=BULME" → "bulme.webuntis.com")
+            var server = NormalizeServer(ServerBox.Text ?? "", out var schoolFromUrl);
+            ServerBox.Text = server;
+            if (string.IsNullOrWhiteSpace(SchoolBox.Text) && schoolFromUrl != null) SchoolBox.Text = schoolFromUrl;
+            var school = SchoolBox.Text?.Trim() ?? "";
             var user = UsernameBox.Text?.Trim() ?? ""; var pass = PasswordBox.Text ?? "";
             if (string.IsNullOrEmpty(school) || string.IsNullOrEmpty(server) ||
             string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass))
@@ -1943,8 +1965,8 @@ namespace Tockpit
 
     public class AppSettings
     {
-        public string School { get; set; } = "BULME";
-        public string Server { get; set; } = "bulme.webuntis.com";
+        public string School { get; set; } = "";
+        public string Server { get; set; } = "";
         public string Username { get; set; } = "";
         // Das gemerkte Passwort liegt im Passwortspeicher des Betriebssystems (SecretStore),
         // nicht in settings.json. Hier wird es nur zur Laufzeit gehalten.
