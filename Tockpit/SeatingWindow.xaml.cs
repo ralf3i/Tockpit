@@ -35,7 +35,6 @@ namespace Tockpit
         private readonly Dictionary<int, int> _scores = new();
         private readonly Dictionary<int, int> _cumulativeScores = new();
         // Anzahl Stunden mit Bewertung (Zahl in der Zelle, auch 0; ohne leere Zellen und "X")
-        private readonly Dictionary<int, int> _ratingCounts = new();
         // Anzahl aller "+" bzw. "−" je Schüler aus FRÜHEREN Stunden (ohne heutige Spalte);
         // die heutigen kommen live über CountGiven dazu.
         // Summe und Anzahl der Bewertungen aus früheren Stunden (ohne heute)
@@ -291,6 +290,8 @@ namespace Tockpit
                 reasons = _reasons.GetValueOrDefault(st.Id)?.ToList() ?? new List<string>(),
                 canPlus = CanAdd(st.Id, +1),
                 canMinus = CanAdd(st.Id, -1),
+                count = TotalsFor(st.Id).Count,
+                total = TotalsFor(st.Id).Total,
             }).ToList(),
         };
 
@@ -580,7 +581,6 @@ namespace Tockpit
         private void LoadCumulativeScoresFromExcel()
         {
             _cumulativeScores.Clear();
-            _ratingCounts.Clear();
             _pastSum.Clear();
             _pastCount.Clear();
             var path = ExcelFilePath;
@@ -597,19 +597,17 @@ namespace Tockpit
                 for (int row = 2; row <= lastRow; row++)
                 {
                     if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
-                    int sum = 0, count = 0, pastSum = 0, pastCount = 0;
+                    int sum = 0, pastSum = 0, pastCount = 0;
                     for (int c = 4; c <= lastCol; c++)
                     {
                         var raw = ws.Cells[row, c].Value;
                         if (raw == null || !double.TryParse(raw.ToString(), out double d)) continue;
                         sum += (int)d;
-                        count++;
                         if ((ws.Cells[1, c].Value?.ToString() ?? "") == _dateStr) continue;
                         pastSum += (int)d;
-                        pastCount++;
+                        pastCount += RatingCount((int)d, ws.Cells[row, c].Comment?.Text?.Split('\n'));
                     }
                     _cumulativeScores[sid] = sum;
-                    _ratingCounts[sid] = count;
                     _pastSum[sid] = pastSum;
                     _pastCount[sid] = pastCount;
                 }
@@ -771,7 +769,7 @@ namespace Tockpit
             var shown = SeatingCanvas.Children.OfType<AvBorder>().Select(c => c.Tag).OfType<int>().ToHashSet();
             var candidates = _students
                 .Where(s => !s.IsAbsent && !_disabledStudents.Contains(s.Id) && shown.Contains(s.Id))
-                .Select(s => (Student: s, Count: _pastCount.GetValueOrDefault(s.Id) + (_rated.Contains(s.Id) ? 1 : 0)))
+                .Select(s => (Student: s, Count: TotalsFor(s.Id).Count))
                 .ToList();
             if (candidates.Count == 0) return;
             if (candidates.Count > 1 && _lastDiceId is int last) candidates.RemoveAll(c => c.Student.Id == last);
@@ -804,7 +802,7 @@ namespace Tockpit
                 Tag = student.Id,
                 BoxShadow = BoxShadows.Parse("2 3 14 0 #8C000000"),
             };
-            int ratings = _ratingCounts.GetValueOrDefault(student.Id);
+            int ratings = TotalsFor(student.Id).Count;
             ToolTip.SetTip(card, $"Gesamt-Mitarbeit: {cumulative.ToString("+0;-0;0")} " +
                                  $"({ratings} {(ratings == 1 ? "Bewertung" : "Bewertungen")})");
 
@@ -1073,11 +1071,27 @@ namespace Tockpit
             UpdateTotals(id);
         }
 
-        private void UpdateTotals(int id)
+        /// <summary>
+        /// Anzahl der Einzelbewertungen einer Stunde: jede "+ …"/"− …"-Zeile zählt; ältere Werte ohne Gründe
+        /// zählen mindestens so viele, wie der Saldo hergibt; eine neutrale Bewertung (0) zählt als eine.
+        /// </summary>
+        private static int RatingCount(int value, IEnumerable<string>? lines)
+        {
+            int n = lines?.Count(l => l.TrimStart() is var t && (t.StartsWith("+") || t.StartsWith("−") || t.StartsWith("-"))) ?? 0;
+            return Math.Max(1, Math.Max(n, Math.Abs(value)));
+        }
+
+        /// <summary>Anzahl der Bewertungen und Gesamtsumme, jeweils inkl. heute.</summary>
+        private (int Count, int Total) TotalsFor(int id)
         {
             bool rated = _rated.Contains(id);
-            int count = _pastCount.GetValueOrDefault(id) + (rated ? 1 : 0);
-            int total = _pastSum.GetValueOrDefault(id) + (rated ? _scores.GetValueOrDefault(id) : 0);
+            return (_pastCount.GetValueOrDefault(id) + (rated ? RatingCount(_scores.GetValueOrDefault(id), _reasons.GetValueOrDefault(id)) : 0),
+                    _pastSum.GetValueOrDefault(id) + (rated ? _scores.GetValueOrDefault(id) : 0));
+        }
+
+        private void UpdateTotals(int id)
+        {
+            var (count, total) = TotalsFor(id);
             if (_countLabels.TryGetValue(id, out var c))
             {
                 c.Text = $"#{count}";

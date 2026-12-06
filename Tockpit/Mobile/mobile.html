@@ -45,6 +45,7 @@
   .btn.plus { background:var(--plusbg); color:var(--plus); }
   .btn:disabled { opacity:.3; }
   .score { width:34px; text-align:center; font-size:18px; font-weight:700; }
+  .stats { width:30px; text-align:right; font-size:12px; font-weight:700; line-height:1.3; color:var(--muted); }
   .absent { opacity:.45; }
   .empty { text-align:center; color:var(--muted); margin-top:40px; }
   #sheet { display:none; position:fixed; inset:0; z-index:10; background:rgba(0,0,0,.4); align-items:flex-end; }
@@ -139,8 +140,11 @@
       const score = s.rated ? (s.score > 0 ? '+' + s.score : s.score < 0 ? '−' + (-s.score) : '0') : '–';
       const color = !s.rated ? 'var(--muted)' : s.score > 0 ? 'var(--plus)' : s.score < 0 ? 'var(--minus)' : 'var(--fg)';
       const reasons = s.reasons.length ? `<small>${esc(s.reasons.join(' · '))}</small>` : '';
+      const total = s.total > 0 ? '+' + s.total : s.total < 0 ? '−' + (-s.total) : '0';
+      const totalColor = s.total > 0 ? 'var(--plus)' : s.total < 0 ? 'var(--minus)' : 'var(--muted)';
       return `<div class="row">
         <div class="name"><div>${name}</div>${reasons}</div>
+        <div class="stats"><div>#${s.count}</div><div style="color:${totalColor}">${total}</div></div>
         <button class="btn minus" data-id="${s.id}" data-d="-1" ${s.canMinus ? '' : 'disabled'}>−</button>
         <div class="score" style="color:${color}">${score}</div>
         <button class="btn plus" data-id="${s.id}" data-d="1" ${s.canPlus ? '' : 'disabled'}>+</button>
