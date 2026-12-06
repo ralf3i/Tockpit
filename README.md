@@ -48,7 +48,7 @@ dotnet publish Tockpit -c Release
 
 ## Konfiguration
 
-Beim ersten Start in **Einstellungen** die WebUntis-Schule/den Server, optional die Moodle-URL und den Datenordner eintragen.
+Beim ersten Start auf der **Anmeldemaske** die WebUntis-Schule und den Server eintragen. Optional in den **Einstellungen** die Moodle-URL und den Datenordner festlegen.
 
 Einstellungen und Caches liegen im Benutzerprofil:
 
@@ -58,14 +58,12 @@ Einstellungen und Caches liegen im Benutzerprofil:
 | macOS   | `~/Library/Application Support/Tockpit`     |
 | Linux   | `~/.config/Tockpit`                         |
 
-Ältere Daten aus `WebUntisViewer` (dem früheren Namen) werden beim ersten Start automatisch übernommen.
-
 ## Datenschutz und Sicherheit
 
 - Tockpit verarbeitet personenbezogene Daten von Schülerinnen und Schülern (Namen, Fotos, Abgaben). Diese bleiben lokal auf dem eigenen Rechner. Bitte die Datenschutzvorgaben der eigenen Schule beachten.
-- Wird **„Passwort merken“** aktiviert, landet das Passwort im Passwortspeicher des Betriebssystems, nicht in `settings.json`:
+- Wird **„Passwort merken“** aktiviert, landet das Passwort im Passwortspeicher des Betriebssystems:
   - macOS: Schlüsselbund
-  - Windows: mit DPAPI an das Windows-Konto gebunden verschlüsselt (`password.bin` im Datenordner)
+  - Windows: mit DPAPI an das Windows-Konto gebunden verschlüsselt (`%AppData%\Tockpit\password.bin`)
   - Linux: Secret Service / GNOME-Schlüsselbund über `secret-tool` (falls nicht installiert, wird das Passwort nicht gespeichert)
 - Mit gemerktem Passwort meldet sich Tockpit beim Start automatisch an. Wer beim Start die **Umschalttaste** gedrückt hält, wird nicht automatisch angemeldet (macOS, Windows).
 - **Handy-Version:** Standardmäßig läuft die Verbindung zwischen Handy und Laptop **unverschlüsselt** (http), geschützt nur durch den Zugangscode im QR-Code. Das ist kein Problem, wenn der Laptop am **Hotspot des eigenen Handys** hängt. In einem öffentlichen oder von vielen genutzten WLAN sollte man **https einrichten** (Einstellungen → Misc → Handy-Zugriff): Tockpit erzeugt dafür ein eigenes Zertifikat, das man einmal am Handy installiert. Das ist für **iPhone mit Mac** umgesetzt; für Windows und Android ist dort eventuell noch Arbeit nötig.
