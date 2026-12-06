@@ -93,7 +93,7 @@ namespace Tockpit
 
         // Ansicht je Klasse (Checkboxen in der Excel-Leiste)
         private string ViewFile => Path.Combine(SeatingDir, SanitizeFileName(_className) + "_view.json");
-        private class ViewOptions { public bool AutoArrange = true; public bool HideAbsent = false; }
+        private class ViewOptions { public bool AutoArrange = true; public bool HideAbsent = false; public bool FirstNameFirst = false; }
         private ViewOptions _view = new();
         private bool _loadingView;
         private readonly Avalonia.Threading.DispatcherTimer _relayoutTimer =
@@ -238,6 +238,7 @@ namespace Tockpit
             AutoArrangeCheck.IsChecked = _view.AutoArrange;
             HideAbsentCheck.IsChecked = _view.HideAbsent;
             HideAbsentCheck.IsEnabled = _view.AutoArrange;
+            UpdateNameOrderButton();
             _loadingView = false;
         }
 
@@ -253,6 +254,18 @@ namespace Tockpit
             _view.HideAbsent = HideAbsentCheck.IsChecked == true;
             // Ausblenden nur beim automatischen Anordnen – im fixen Sitzplan entstünden Lücken
             HideAbsentCheck.IsEnabled = _view.AutoArrange;
+            SaveView();
+            BuildCards();
+            LoadPhotosFromFolder();
+        }
+
+        private void UpdateNameOrderButton() =>
+            NameOrderBtn.Content = _view.FirstNameFirst ? "Vor-/Nachname" : "Nach-/Vorname";
+
+        private void NameOrderBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            _view.FirstNameFirst = !_view.FirstNameFirst;
+            UpdateNameOrderButton();
             SaveView();
             BuildCards();
             LoadPhotosFromFolder();
@@ -645,7 +658,10 @@ namespace Tockpit
 
             var result = new Dictionary<int, Point>();
             int i = 0;
-            foreach (var st in visible.OrderBy(x => x.LastName).ThenBy(x => x.FirstName))
+            var sorted = _view.FirstNameFirst
+                ? visible.OrderBy(x => x.FirstName).ThenBy(x => x.LastName)
+                : visible.OrderBy(x => x.LastName).ThenBy(x => x.FirstName);
+            foreach (var st in sorted)
             {
                 int c = i % cols, r = i / cols;
                 result[st.Id] = new Point(gx + c * (CardW + gx), gy + r * (CardH + gy));
@@ -806,7 +822,7 @@ namespace Tockpit
             // Name
             var nameTb = new TextBlock
             {
-                Text = $"{student.LastName}\n{student.FirstName}",
+                Text = _view.FirstNameFirst ? $"{student.FirstName}\n{student.LastName}" : $"{student.LastName}\n{student.FirstName}",
                 FontSize = 14,
                 FontWeight = FontWeight.SemiBold,
                 Foreground = R("SW_NameFg"),

@@ -114,6 +114,9 @@
                               Foreground="{DynamicResource SW_LabelFg}"
                               IsCheckedChanged="ViewOption_Changed"
                               ToolTip.Tip="Karten alphabetisch auf den verfügbaren Platz verteilen. Verschieben ist dann gesperrt, Positionen werden nicht gespeichert (wird je Klasse gemerkt)."/>
+                    <Button x:Name="NameOrderBtn" Content="Nach-/Vorname" FontSize="11" Padding="8,2" Margin="14,0,0,0"
+                            VerticalAlignment="Center" Click="NameOrderBtn_Click"
+                            ToolTip.Tip="Reihenfolge der Namen auf den Karten umschalten (wird je Klasse gemerkt)"/>
                 </StackPanel>
                 </ThemeVariantScope>
             </Grid>
