@@ -38,10 +38,11 @@ namespace Tockpit
         private readonly Dictionary<int, int> _ratingCounts = new();
         // Anzahl aller "+" bzw. "−" je Schüler aus FRÜHEREN Stunden (ohne heutige Spalte);
         // die heutigen kommen live über CountGiven dazu.
-        private readonly Dictionary<int, int> _pastPlus = new();
-        private readonly Dictionary<int, int> _pastMinus = new();
-        private readonly Dictionary<int, TextBlock> _plusTotalLabels = new();
-        private readonly Dictionary<int, TextBlock> _minusTotalLabels = new();
+        // Summe und Anzahl der Bewertungen aus früheren Stunden (ohne heute)
+        private readonly Dictionary<int, int> _pastSum = new();
+        private readonly Dictionary<int, int> _pastCount = new();
+        private readonly Dictionary<int, TextBlock> _countLabels = new();
+        private readonly Dictionary<int, TextBlock> _totalLabels = new();
         // Gründe der "+"/"−"-Bewertungen dieser Stunde, je Schüler; landen als Kommentar in der Excel-Zelle
         private readonly Dictionary<int, List<string>> _reasons = new();
         // Schüler mit Bewertung in dieser Stunde (+/−, neutral oder Wert aus Excel).
@@ -580,8 +581,8 @@ namespace Tockpit
         {
             _cumulativeScores.Clear();
             _ratingCounts.Clear();
-            _pastPlus.Clear();
-            _pastMinus.Clear();
+            _pastSum.Clear();
+            _pastCount.Clear();
             var path = ExcelFilePath;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
             try
@@ -596,7 +597,7 @@ namespace Tockpit
                 for (int row = 2; row <= lastRow; row++)
                 {
                     if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
-                    int sum = 0, plus = 0, minus = 0, count = 0;
+                    int sum = 0, count = 0, pastSum = 0, pastCount = 0;
                     for (int c = 4; c <= lastCol; c++)
                     {
                         var raw = ws.Cells[row, c].Value;
@@ -604,13 +605,13 @@ namespace Tockpit
                         sum += (int)d;
                         count++;
                         if ((ws.Cells[1, c].Value?.ToString() ?? "") == _dateStr) continue;
-                        var (p, m) = CountPlusMinus((int)d, ws.Cells[row, c].Comment?.Text);
-                        plus += p; minus += m;
+                        pastSum += (int)d;
+                        pastCount++;
                     }
                     _cumulativeScores[sid] = sum;
                     _ratingCounts[sid] = count;
-                    _pastPlus[sid] = plus;
-                    _pastMinus[sid] = minus;
+                    _pastSum[sid] = pastSum;
+                    _pastCount[sid] = pastCount;
                 }
             }
             catch { }
@@ -688,8 +689,8 @@ namespace Tockpit
             _scoreLabels.Clear();
             _plusBtns.Clear();
             _minusBtns.Clear();
-            _plusTotalLabels.Clear();
-            _minusTotalLabels.Clear();
+            _countLabels.Clear();
+            _totalLabels.Clear();
             _photoImages.Clear();
             _initialsLabels.Clear();
             _selectedCards.Clear();
@@ -756,6 +757,33 @@ namespace Tockpit
             }
 
             if (scrollToFirst) firstMatch?.BringIntoView();
+        }
+
+        // ── Intelligenter Würfel ──────────────────────────────────────────────
+        // Zufällig ein anwesender Schüler, gewichtet nach Anzahl der Bewertungen (inkl. heute):
+        // wer die wenigsten hat, hat die größte Chance; jede Bewertung mehr halbiert sie.
+        // Der zuletzt gewürfelte kommt nicht direkt noch einmal dran (außer er ist der einzige).
+        private readonly Random _dice = new();
+        private int? _lastDiceId;
+
+        private void DiceBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            var shown = SeatingCanvas.Children.OfType<AvBorder>().Select(c => c.Tag).OfType<int>().ToHashSet();
+            var candidates = _students
+                .Where(s => !s.IsAbsent && !_disabledStudents.Contains(s.Id) && shown.Contains(s.Id))
+                .Select(s => (Student: s, Count: _pastCount.GetValueOrDefault(s.Id) + (_rated.Contains(s.Id) ? 1 : 0)))
+                .ToList();
+            if (candidates.Count == 0) return;
+            if (candidates.Count > 1 && _lastDiceId is int last) candidates.RemoveAll(c => c.Student.Id == last);
+            int min = candidates.Min(c => c.Count);
+            var weights = candidates.Select(c => Math.Pow(0.5, c.Count - min)).ToList();
+            double roll = _dice.NextDouble() * weights.Sum();
+            int i = 0;
+            while (i < candidates.Count - 1 && (roll -= weights[i]) >= 0) i++;
+            var st = candidates[i].Student;
+            _lastDiceId = st.Id;
+            // Name ins Suchfeld → andere Karten werden abgeblendet, zum Treffer wird gescrollt (Esc leert)
+            SearchBox.Text = _view.FirstNameFirst ? $"{st.FirstName} {st.LastName}" : $"{st.LastName} {st.FirstName}";
         }
 
         private AvBorder CreateCard(StudentInfo student)
@@ -876,26 +904,25 @@ namespace Tockpit
             Grid.SetRow(scoreRow, 3);
             outer.Children.Add(scoreRow);
 
-            // Gesamtzahl aller "−" (rot, über dem "−") und "+" (grün, über dem "+")
+            // links Anzahl der Bewertungen ("#5"), rechts Gesamtsumme (grün/rot) – jeweils inkl. heute
             var totalsRow = new Grid { Margin = new Thickness(6, 0, 6, 0) };
             totalsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             totalsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
             totalsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            TextBlock TotalLabel(Color c) => new()
+            TextBlock TotalLabel(HorizontalAlignment align) => new()
             {
                 FontSize = 11,
                 FontWeight = FontWeight.Bold,
-                Foreground = new SolidColorBrush(c),
-                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = Brushes.Gray,
+                HorizontalAlignment = align,
                 VerticalAlignment = VerticalAlignment.Bottom,
             };
-            var minusTotal = TotalLabel(Color.FromRgb(198, 40, 40));
-            minusTotal.HorizontalAlignment = HorizontalAlignment.Left;
-            var plusTotal = TotalLabel(Color.FromRgb(46, 125, 50));
-            Grid.SetColumn(minusTotal, 0); totalsRow.Children.Add(minusTotal);
-            Grid.SetColumn(plusTotal, 2); totalsRow.Children.Add(plusTotal);
-            _minusTotalLabels[student.Id] = minusTotal;
-            _plusTotalLabels[student.Id] = plusTotal;
+            var countLabel = TotalLabel(HorizontalAlignment.Left);
+            var totalLabel = TotalLabel(HorizontalAlignment.Center);
+            Grid.SetColumn(countLabel, 0); totalsRow.Children.Add(countLabel);
+            Grid.SetColumn(totalLabel, 2); totalsRow.Children.Add(totalLabel);
+            _countLabels[student.Id] = countLabel;
+            _totalLabels[student.Id] = totalLabel;
             RefreshScoreLabel(student.Id);
             Grid.SetRow(totalsRow, 2);
             outer.Children.Add(totalsRow);
@@ -1046,29 +1073,23 @@ namespace Tockpit
             UpdateTotals(id);
         }
 
-        // Anzahl "+"/"−" einer Zelle: aus den Kommentarzeilen ("+ …"/"− …"), mindestens aber
-        // so viele, wie der Saldo hergibt (ältere Werte ohne Gründe).
-        private static (int Plus, int Minus) CountPlusMinus(int value, string? comment)
-        {
-            var lines = (comment ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            int p = lines.Count(l => l.StartsWith("+"));
-            int m = lines.Count(l => l.StartsWith("−") || l.StartsWith("-"));
-            return (Math.Max(p, Math.Max(0, value)), Math.Max(m, Math.Max(0, -value)));
-        }
-
         private void UpdateTotals(int id)
         {
-            if (_plusTotalLabels.TryGetValue(id, out var p))
+            bool rated = _rated.Contains(id);
+            int count = _pastCount.GetValueOrDefault(id) + (rated ? 1 : 0);
+            int total = _pastSum.GetValueOrDefault(id) + (rated ? _scores.GetValueOrDefault(id) : 0);
+            if (_countLabels.TryGetValue(id, out var c))
             {
-                int n = _pastPlus.GetValueOrDefault(id) + CountGiven(id, +1);
-                p.Text = $"+{n}";
-                ToolTip.SetTip(p, $"Gesamt: {n}× „+“");
+                c.Text = $"#{count}";
+                ToolTip.SetTip(c, $"{count} {(count == 1 ? "Bewertung" : "Bewertungen")} insgesamt");
             }
-            if (_minusTotalLabels.TryGetValue(id, out var m))
+            if (_totalLabels.TryGetValue(id, out var t))
             {
-                int n = _pastMinus.GetValueOrDefault(id) + CountGiven(id, -1);
-                m.Text = $"−{n}";
-                ToolTip.SetTip(m, $"Gesamt: {n}× „−“");
+                t.Text = total.ToString("+0;−0;0");
+                t.Foreground = total > 0 ? new SolidColorBrush(Color.FromRgb(46, 125, 50))
+                             : total < 0 ? new SolidColorBrush(Color.FromRgb(198, 40, 40))
+                             : Brushes.Gray;
+                ToolTip.SetTip(t, "Gesamtsumme Mitarbeit");
             }
         }
 
