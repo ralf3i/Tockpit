@@ -206,6 +206,9 @@ namespace Tockpit
                 PasswordBox.Text = _settings.Password;
                 RememberPasswordBox.IsChecked = true;
             }
+            // allererster Start (noch nie angemeldet): "Passwort merken" vorbelegen
+            else if (string.IsNullOrEmpty(_settings.Username))
+                RememberPasswordBox.IsChecked = true;
             UpdateSettingsTooltip();
 
             if (_settings.WindowWidth >= MinWidth) Width = _settings.WindowWidth;
