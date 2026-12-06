@@ -59,8 +59,8 @@
                     <Button x:Name="DiceBtn" Content="🎲 Würfel" Classes="tb" Background="#6A1B9A" Margin="0,0,10,0" Padding="10,3"
                             Click="DiceBtn_Click"
                             ToolTip.Tip="Intelligenter Würfel: wählt zufällig einen anwesenden Schüler – wer weniger Bewertungen hat, kommt eher dran"/>
-                    <Button x:Name="MobileQrBtn" Content="📱 Handy" Classes="tb" Background="#00897B" Margin="0,0,10,0" Padding="10,3"
-                            Click="MobileQrBtn_Click" ToolTip.Tip="Handy verbinden: QR-Code für die Mitarbeit am Handy"/>
+                    <Button x:Name="MobileQrBtn" Content="📱 Tockpit am Handy" Classes="tb" Background="#00897B" Margin="0,0,10,0" Padding="10,3"
+                            Click="MobileQrBtn_Click" ToolTip.Tip="Mitarbeit am Handy eintragen – QR-Code mit dem Handy scannen"/>
                     <!-- Zoom-Steuerung -->
                     <Rectangle Width="1" Fill="#666" Margin="8,4,8,4" VerticalAlignment="Stretch"/>
                     <Button x:Name="ZoomOutBtn" Content="🔍−" Classes="tb" Background="#37474F"
