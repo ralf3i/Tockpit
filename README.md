@@ -13,17 +13,26 @@ Gebaut mit [.NET](https://dotnet.microsoft.com/) und [Avalonia UI](https://avalo
 - **Vergleich:** Stundenpläne von Lehrkräften und Klassen überlagern
 - **Prüfungskalender:** Überblick über die geplanten Prüfungen
 - **Schülerlisten:** Schülerinnen und Schüler einer Stunde bzw. Klasse, inklusive Fotos
-- **Sitzplan:** Sitzpläne erstellen und als Excel speichern
+- **Sitzplan:** Sitzpläne erstellen, Mitarbeit mit +/− und Grund bewerten, alles in einer Excel-Datei je Klasse und Fach; ein „intelligenter Würfel“ wählt bevorzugt Schüler mit wenigen Bewertungen
+- **Handy-Version:** Im Sitzplan zeigt 📱 einen QR-Code – damit öffnet sich am Handy eine Liste der Klasse, und man kann die Mitarbeit mitschreiben, während man durch die Klasse geht. Läuft im WLAN direkt über Tockpit am Laptop (keine Cloud, kein Konto), optional verschlüsselt (https) und als Icon am Home-Bildschirm
 - **Lehrstoff:** Lehrstoff pro Stunde erfassen
 - **Moodle:** Abgaben und Tests aus Moodle-Kursen anzeigen und herunterladen
 - **Export:** Jahresexport und CSV-/Excel-Export
 
-## Voraussetzungen
+## Download
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- Ein Zugang zu WebUntis (und optional zu Moodle) der eigenen Schule
+Fertige Versionen gibt es unter [**Releases**](https://github.com/ralf3i/Tockpit/releases) – dafür muss **kein .NET installiert** sein:
 
-## Bauen und Starten
+- **macOS** (Apple Silicon, M1 oder neuer): `Tockpit-macOS-arm64.zip` entpacken, `Tockpit.app` in den Programme-Ordner ziehen. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“ (die App ist nicht von Apple notarisiert).
+- **Windows** (experimentell): `Tockpit.exe` herunterladen und starten; bei der SmartScreen-Warnung „Weitere Informationen → Trotzdem ausführen“.
+
+Die Releases werden nicht bei jeder Änderung neu erstellt und sind daher eventuell nicht auf dem allerneuesten Stand. Wer die aktuelle Version will, baut Tockpit selbst (siehe unten).
+
+Voraussetzung in jedem Fall: ein Zugang zu WebUntis (und optional zu Moodle) der eigenen Schule.
+
+## Selbst bauen und starten
+
+Nur dafür wird das [.NET 10 SDK](https://dotnet.microsoft.com/download) benötigt.
 
 ```bash
 git clone https://github.com/ralf3i/Tockpit.git
