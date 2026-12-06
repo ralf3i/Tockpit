@@ -68,6 +68,7 @@ Einstellungen und Caches liegen im Benutzerprofil:
   - Windows: mit DPAPI an das Windows-Konto gebunden verschlüsselt (`password.bin` im Datenordner)
   - Linux: Secret Service / GNOME-Schlüsselbund über `secret-tool` (falls nicht installiert, wird das Passwort nicht gespeichert)
 - Mit gemerktem Passwort meldet sich Tockpit beim Start automatisch an. Wer beim Start die **Umschalttaste** gedrückt hält, wird nicht automatisch angemeldet (macOS, Windows).
+- **Handy-Version:** Standardmäßig läuft die Verbindung zwischen Handy und Laptop **unverschlüsselt** (http), geschützt nur durch den Zugangscode im QR-Code. Das ist kein Problem, wenn der Laptop am **Hotspot des eigenen Handys** hängt. In einem öffentlichen oder von vielen genutzten WLAN sollte man **https einrichten** (Einstellungen → Misc → Handy-Zugriff): Tockpit erzeugt dafür ein eigenes Zertifikat, das man einmal am Handy installiert. Das ist für **iPhone mit Mac** umgesetzt; für Windows und Android ist dort eventuell noch Arbeit nötig.
 - Bitte niemals `settings.json`, Caches, Fotos oder exportierte Listen in ein Repository einchecken.
 
 ## Lizenz
