@@ -92,11 +92,15 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="PhotoPathBox" Classes="settings-box" Watermark="/Users/ralf/HTL/Klassen/2026_27/Fotos"
                                              ToolTip.Tip="Absoluter oder relativer Pfad."/>
                                     <Button Grid.Column="1" Classes="browse-btn" Content="..."
                                             Click="BrowsePhotoPath_Click" ToolTip.Tip="Ordner waehlen"/>
+                                    <Button Grid.Column="2" Classes="browse-btn" Content="✨" Margin="4,0,0,0"
+                                            Click="PhotoPathWizard_Click"
+                                            ToolTip.Tip="Wizard: Standard-Fotoordner im Tockpit-Datenordner vorschlagen (pro Schuljahr, z. B. Fotos2026)"/>
                                 </Grid>
                                 <TextBlock Classes="hint-text"
                                            Text="Relativer Pfad moeglich, z.B. .\Fotos  Unterordner je Klasse werden automatisch angelegt."/>

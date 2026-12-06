@@ -38,6 +38,8 @@ namespace Tockpit
         public static string ResolvePath(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return path;
+            if (path == "~" || path.StartsWith("~/"))
+                path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.TrimStart('~', '/'));
             if (Path.IsPathRooted(path)) return path;
             var exeDir = AppDomain.CurrentDomain.BaseDirectory;
             return Path.GetFullPath(Path.Combine(exeDir, path));
@@ -62,6 +64,22 @@ namespace Tockpit
         {
             var chosen = await DialogHelper.PickFolderAsync(this, "Datenpfad waehlen", ResolvePath(DataPathBox.Text ?? ""));
             if (chosen != null) DataPathBox.Text = MakeRelativeIfPossible(chosen);
+        }
+
+        /// <summary>
+        /// Schlägt einen Fotoordner im Tockpit-Datenordner vor, je Schuljahr (ab August zählt das neue),
+        /// z. B. ~/Library/Application Support/Tockpit/Fotos2026/ – der Ordner wird beim ersten Foto angelegt.
+        /// </summary>
+        private void PhotoPathWizard_Click(object? sender, RoutedEventArgs e)
+        {
+            var now = DateTime.Now;
+            int year = now.Month >= 8 ? now.Year : now.Year - 1;
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                                    "Tockpit", $"Fotos{year}") + Path.DirectorySeparatorChar;
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!OperatingSystem.IsWindows() && path.StartsWith(home + "/"))
+                path = "~" + path[home.Length..];
+            PhotoPathBox.Text = path;
         }
 
         private async void BrowsePhotoPath_Click(object? sender, RoutedEventArgs e)
