@@ -86,25 +86,30 @@ namespace Tockpit
             _service.OnProgress += msg => Dispatcher.UIThread.Invoke(() => StudentCountLabel.Text = msg);
             Closing += (_, _) => SaveSettings();
             Opened += (_, _) => TryAutoLogin();
-            Opened += async (_, _) =>
-            {
-                if (string.IsNullOrWhiteSpace(_settings.SeatingExcelMask))
-                    await DialogHelper.ShowMessageAsync(this,
-                        "Die Namensmaske für die Excel-Dateien ist noch nicht gesetzt.\n\n" +
-                        "Tockpit legt für jede Klasse/Fach eine eigene Excel-Datei für Bewertungen (z. B. Mitarbeit) an. " +
-                        "Default-Name und -Pfad der Datei legt die Namensmaske in den Einstellungen fest, " +
-                        "z. B. …/2026_27/<Class>/Mitarbeit_<Subject>.xlsx.\n\n" +
-                        "Die Namensmaske ist noch nicht gesetzt – ohne sie musst du die Datei in jedem Sitzplan von Hand wählen.\n\n" +
-                        "⚙ Einstellungen → Files/Pfade",
-                        "Namensmaske fehlt");
-                if (string.IsNullOrWhiteSpace(_settings.PhotoFolder))
-                    await DialogHelper.ShowMessageAsync(this,
-                        "Bitte den Foto-Ordner setzen!\n\n" +
-                        "Ohne Foto-Ordner zeigt der Sitzplan keine Fotos. Tockpit lädt die Fotos von WebUntis " +
-                        "und legt sie dort in einem Unterordner je Klasse ab.\n\n" +
-                        "⚙ Einstellungen → Files/Pfade → Foto-Ordner",
-                        "Foto-Ordner fehlt");
-            };
+        }
+
+        // Hinweise auf fehlende Pfade – einmal pro Programmstart, erst nach erfolgreicher Anmeldung
+        private bool _setupHintsShown;
+        private async Task ShowSetupHintsAsync()
+        {
+            if (_setupHintsShown) return;
+            _setupHintsShown = true;
+            if (string.IsNullOrWhiteSpace(_settings.SeatingExcelMask))
+                await DialogHelper.ShowMessageAsync(this,
+                    "Die Namensmaske für die Excel-Dateien ist noch nicht gesetzt.\n\n" +
+                    "Tockpit legt für jede Klasse/Fach eine eigene Excel-Datei für Bewertungen (z. B. Mitarbeit) an. " +
+                    "Default-Name und -Pfad der Datei legt die Namensmaske in den Einstellungen fest, " +
+                    "z. B. …/2026_27/<Class>/Mitarbeit_<Subject>.xlsx.\n\n" +
+                    "Die Namensmaske ist noch nicht gesetzt – ohne sie musst du die Datei in jedem Sitzplan von Hand wählen.\n\n" +
+                    "⚙ Einstellungen → Files/Pfade",
+                    "Namensmaske fehlt");
+            if (string.IsNullOrWhiteSpace(_settings.PhotoFolder))
+                await DialogHelper.ShowMessageAsync(this,
+                    "Bitte den Foto-Ordner setzen!\n\n" +
+                    "Ohne Foto-Ordner zeigt der Sitzplan keine Fotos. Tockpit lädt die Fotos von WebUntis " +
+                    "und legt sie dort in einem Unterordner je Klasse ab.\n\n" +
+                    "⚙ Einstellungen → Files/Pfade → Foto-Ordner",
+                    "Foto-Ordner fehlt");
         }
 
         // Ist "Passwort merken" aktiv (Benutzername + gespeichertes Passwort vorhanden), meldet sich
@@ -278,9 +283,11 @@ namespace Tockpit
 
             LoginBtn.IsEnabled = false; LoginBtn.Content = "Anmelden...";
             LoadingOverlay.IsVisible = true;
+            bool success = false;
             try
             {
                 await _service.LoginAsync(school, server, user, pass);
+                success = true;
                 _settings.School = school; _settings.Server = server;
                 _settings.Username = user;
                 SaveSettings();
@@ -294,6 +301,7 @@ namespace Tockpit
             }
             catch (Exception ex) { LoginError.Text = $"Fehler: {ex.Message}"; }
             finally { LoginBtn.IsEnabled = true; LoginBtn.Content = "Anmelden"; LoadingOverlay.IsVisible = false; }
+            if (success) await ShowSetupHintsAsync();
         }
 
         private void PasswordBox_KeyDown(object? sender, KeyEventArgs e)
