@@ -67,20 +67,30 @@ namespace Tockpit
         }
 
         /// <summary>
-        /// Schlägt einen Fotoordner im Tockpit-Datenordner vor, je Schuljahr (ab August zählt das neue),
-        /// z. B. ~/Library/Application Support/Tockpit/Fotos2026/ – der Ordner wird beim ersten Foto angelegt.
+        /// Ordner "&lt;sub&gt;/&lt;prefix&gt;&lt;Schuljahr&gt;" unter dem angegebenen Basisordner (ab August zählt das
+        /// neue Schuljahr), z. B. ~/Library/Application Support/Tockpit/Fotos2026/ – am Mac/Linux mit "~" abgekürzt.
         /// </summary>
-        private void PhotoPathWizard_Click(object? sender, RoutedEventArgs e)
+        private static string SchoolYearFolder(Environment.SpecialFolder baseFolder, string sub, string prefix)
         {
             var now = DateTime.Now;
             int year = now.Month >= 8 ? now.Year : now.Year - 1;
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                                    "Tockpit", $"Fotos{year}") + Path.DirectorySeparatorChar;
+            var path = Path.Combine(Environment.GetFolderPath(baseFolder),
+                                    sub, $"{prefix}{year}") + Path.DirectorySeparatorChar;
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!OperatingSystem.IsWindows() && path.StartsWith(home + "/"))
                 path = "~" + path[home.Length..];
-            PhotoPathBox.Text = path;
+            return path;
         }
+
+        // Ordner werden beim ersten Foto bzw. der ersten Excel-Datei angelegt.
+        private void PhotoPathWizard_Click(object? sender, RoutedEventArgs e) =>
+            PhotoPathBox.Text = SchoolYearFolder(Environment.SpecialFolder.ApplicationData, "Tockpit", "Fotos");
+
+        // Excel-Dateien gehören dem Benutzer → in "Dokumente", nicht zu den Einstellungen.
+        // <Subject> im Dateinamen, weil jede Datei genau ein Blatt "Mitarbeit" hat (sonst teilen sich Fächer einer Klasse eine Liste).
+        private void ExcelMaskWizard_Click(object? sender, RoutedEventArgs e) =>
+            SeatingExcelMaskBox.Text = Path.Combine(SchoolYearFolder(Environment.SpecialFolder.MyDocuments, "Unterricht", ""),
+                                                    "<Class>", "Tockpit_<Subject>.xlsx");
 
         private async void BrowsePhotoPath_Click(object? sender, RoutedEventArgs e)
         {

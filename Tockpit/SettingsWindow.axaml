@@ -84,8 +84,17 @@
                                 <TextBlock Classes="hint-text"
                                            Text="Relativer Pfad moeglich, z.B. .\Daten (relativ zur EXE). Standard: %AppData%\Tockpit"/>
                                 <TextBlock Classes="settings-label" Text="❗ Sitzplan-Excel: Namensmaske"/>
-                                <TextBox x:Name="SeatingExcelMaskBox" Classes="settings-box" Margin="0,0,0,4"
-                                         Watermark="/Users/ralf/HTL/Klassen/2026_27/&lt;Class&gt;/Tockpit.xlsx"/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SeatingExcelMaskBox" Classes="settings-box"
+                                             Watermark="/Users/ralf/HTL/Klassen/2026_27/&lt;Class&gt;/Tockpit.xlsx"/>
+                                    <Button Grid.Column="1" Classes="browse-btn" Content="✨" Margin="4,0,0,0"
+                                            Click="ExcelMaskWizard_Click"
+                                            ToolTip.Tip="Wizard: Standard-Namensmaske im Dokumente-Ordner vorschlagen (pro Schuljahr, z. B. Dokumente/Unterricht/2026/&lt;Class&gt;/Tockpit_&lt;Subject&gt;.xlsx)"/>
+                                </Grid>
                                 <TextBlock x:Name="SeatingExcelMaskHint" Classes="hint-text"/>
                                 <TextBlock Classes="settings-label" Text="❗ Foto-Ordner (Basis, Unterordner pro Klasse)"/>
                                 <Grid Margin="0,0,0,4">
