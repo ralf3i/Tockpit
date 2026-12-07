@@ -55,8 +55,10 @@ namespace Tockpit
         // max. Anzahl "+" bzw. "−" je Schüler und Stunde (Datumsspalte)
         private const int MaxPerDirection = 2;
         private readonly Dictionary<int, AvImage> _photoImages = new();
-        // Kartenbreite (150) minus linker/rechter photoBorder-Margin (8+8) - siehe CreateCard.
-        private const double PhotoBoxWidth = 134;
+        // Foto-Feld: Kartenbreite 150 − Rand 2·2,5 − Abstand 2·8 = 129; Zeilenhöhe 112 − oberer Abstand 6 = 106
+        private const double PhotoBoxW = 129, PhotoBoxH = 106;
+        // Standard-Ausschnitt bei Hochformat: so viele Pixel oben abschneiden (wie bisher)
+        private const double DefaultPhotoTopCrop = 23;
         private readonly Dictionary<int, TextBlock> _initialsLabels = new();
 
         private AvBorder? _dragCard;
@@ -448,13 +450,7 @@ namespace Tockpit
                     if (_photoImages.TryGetValue(student.Id, out var imgEl))
                     {
                         imgEl.Source = bmp;
-                        // Avalonias Stretch=UniformToFill-Überlauf (für den -Margin-Ausschnitt
-                        // unten) hängt von der tatsächlich gemessenen Image-Breite ab, die hier
-                        // nicht zuverlässig genau PhotoBoxWidth ergibt (anders als in WPF) - darum
-                        // Breite/Höhe explizit passend zum Seitenverhältnis des Fotos setzen, damit
-                        // der feste Crop-Versatz unten wieder wie im Original greift.
-                        imgEl.Width = PhotoBoxWidth;
-                        imgEl.Height = PhotoBoxWidth * bmp.PixelSize.Height / bmp.PixelSize.Width;
+                        LayoutPhoto(student.Id, imgEl, bmp);
                         if (_initialsLabels.TryGetValue(student.Id, out var tb))
                             tb.IsVisible = false;
                     }
@@ -466,6 +462,66 @@ namespace Tockpit
             StatusLabel.Text = $"✅ {loaded} Fotos"
                 + (placeholders > 0 ? $"  · {placeholders} Platzhalter" : "")
                 + (errors > 0 ? $"  · {errors} Fehler" : "");
+        }
+
+
+        // ── Bildausschnitt der Fotos (Shift+Mausrad) ─────────────────────────
+        private Dictionary<int, double>? _photoOffsetsCache;
+        private string PhotoOffsetsFile => Path.Combine(SeatingDir, "photo_offsets.json");   // je Schüler, für alle Stunden
+
+        private Dictionary<int, double> _photoOffsets
+        {
+            get
+            {
+                if (_photoOffsetsCache != null) return _photoOffsetsCache;
+                try
+                {
+                    if (File.Exists(PhotoOffsetsFile))
+                        _photoOffsetsCache = JsonConvert.DeserializeObject<Dictionary<int, double>>(File.ReadAllText(PhotoOffsetsFile));
+                }
+                catch { /* dann Standard */ }
+                return _photoOffsetsCache ??= new Dictionary<int, double>();
+            }
+        }
+
+        private static bool IsLandscape(Bitmap bmp) => bmp.Size.Width / Math.Max(1, bmp.Size.Height) >= PhotoBoxW / PhotoBoxH;
+
+        /// <summary>0 = oberer (bzw. linker) Bildrand sichtbar, 1 = unterer (bzw. rechter).
+        /// Ohne gespeicherten Wert: Hochformat leicht nach unten versetzt, Querformat mittig.</summary>
+        private double PhotoOffset(int id, Bitmap bmp)
+        {
+            if (_photoOffsets.TryGetValue(id, out var v)) return v;
+            if (IsLandscape(bmp)) return 0.5;
+            double overflow = PhotoBoxW * bmp.Size.Height / Math.Max(1, bmp.Size.Width) - PhotoBoxH;
+            return overflow <= 0 ? 0 : Math.Min(1, DefaultPhotoTopCrop / overflow);
+        }
+
+        private void SavePhotoOffsets()
+        {
+            try { Directory.CreateDirectory(SeatingDir); File.WriteAllText(PhotoOffsetsFile, JsonConvert.SerializeObject(_photoOffsets)); }
+            catch { /* nur Komfort */ }
+        }
+
+        // Querformat: Höhe füllen, seitlich zuschneiden; Hochformat: Breite füllen, oben/unten zuschneiden.
+        private void LayoutPhoto(int id, AvImage img, Bitmap bmp)
+        {
+            double ratio = bmp.Size.Width / Math.Max(1, bmp.Size.Height);
+            double off = PhotoOffset(id, bmp);
+            img.VerticalAlignment = VerticalAlignment.Top;
+            if (IsLandscape(bmp))
+            {
+                img.Height = PhotoBoxH;
+                img.Width = PhotoBoxH * ratio;
+                img.HorizontalAlignment = HorizontalAlignment.Left;
+                img.Margin = new Thickness(-(img.Width - PhotoBoxW) * off, 0, 0, 0);
+            }
+            else
+            {
+                img.Width = PhotoBoxW;
+                img.Height = PhotoBoxW / ratio;
+                img.HorizontalAlignment = HorizontalAlignment.Center;
+                img.Margin = new Thickness(0, -Math.Max(0, img.Height - PhotoBoxH) * off, 0, 0);
+            }
         }
 
         private static Bitmap? LoadBitmap(string path)
@@ -863,12 +919,35 @@ namespace Tockpit
             photoGrid.Children.Add(initials);
             var imgEl = new AvImage
             {
-                Stretch = Stretch.UniformToFill,
+                Stretch = Stretch.Fill,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, -23, 0, 0),
             };
             _photoImages[student.Id] = imgEl;
+            ToolTip.SetTip(photoBorder, "Shift + Mausrad: Bildausschnitt verschieben\n" +
+                                        (OperatingSystem.IsMacOS() ? "Shift + ⌥ + Mausrad" : "Shift + Alt + Mausrad") +
+                                        ": bei allen sichtbaren Fotos");
+            var photoSid = student.Id;
+            photoBorder.AddHandler(PointerWheelChangedEvent, (_, e) =>
+            {
+                if ((e.KeyModifiers & KeyModifiers.Shift) == 0 || imgEl.Source is not Bitmap) return;
+                e.Handled = true;
+                // Shift+Rad liefert je nach Plattform Delta.Y oder Delta.X
+                double d = Math.Abs(e.Delta.Y) > Math.Abs(e.Delta.X) ? e.Delta.Y : e.Delta.X;
+                if (d == 0) return;
+                double step = -Math.Sign(d) * 0.1;
+                // mit Alt/Option: alle sichtbaren Fotos relativ verschieben (ausgeblendete Schüler haben keine Karte)
+                var targets = e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+                    ? _photoImages.ToList()
+                    : new List<KeyValuePair<int, AvImage>> { new(photoSid, imgEl) };
+                foreach (var (sid, img) in targets)
+                {
+                    if (img.Source is not Bitmap bmp) continue;
+                    _photoOffsets[sid] = Math.Round(Math.Clamp(PhotoOffset(sid, bmp) + step, 0, 1), 2);
+                    LayoutPhoto(sid, img, bmp);
+                }
+                SavePhotoOffsets();
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
             photoGrid.Children.Add(imgEl);
             photoBorder.Child = photoGrid;
             Grid.SetRow(photoBorder, 0);
