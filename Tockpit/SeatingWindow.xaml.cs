@@ -757,6 +757,35 @@ namespace Tockpit
             if (scrollToFirst) firstMatch?.BringIntoView();
         }
 
+        // ── Export: Schülerliste mit Anwesenheit als CSV ──────────────────────
+        // Trennzeichen ";" und UTF-8 mit BOM, damit Excel (deutsch) Spalten und Umlaute richtig erkennt.
+        private async void ExportCsvBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            var path = await DialogHelper.PickSaveFileAsync(this, "Schülerliste exportieren",
+                $"{SanitizeFileName(_className)}_{_dateStr}_Anwesenheit.csv", ("CSV-Datei", new[] { "*.csv" }));
+            if (path == null) return;
+
+            static string Field(string v) => v.IndexOfAny(new[] { ';', '"', '\n', '\r' }) >= 0 ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
+            var sorted = _view.FirstNameFirst
+                ? _students.OrderBy(x => x.FirstName).ThenBy(x => x.LastName)
+                : _students.OrderBy(x => x.LastName).ThenBy(x => x.FirstName);
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Name;Anwesend");
+            foreach (var st in sorted)
+            {
+                var name = _view.FirstNameFirst ? $"{st.FirstName} {st.LastName}" : $"{st.LastName} {st.FirstName}";
+                sb.AppendLine($"{Field(name)};{(st.IsAbsent ? "0" : "1")}");
+            }
+            try
+            {
+                await File.WriteAllTextAsync(path, sb.ToString(), new System.Text.UTF8Encoding(true));
+            }
+            catch (Exception ex)
+            {
+                await DialogHelper.ShowMessageAsync(this, $"Export fehlgeschlagen:\n{ex.Message}", "Export");
+            }
+        }
+
         // ── Intelligenter Würfel ──────────────────────────────────────────────
         // Zufällig ein anwesender Schüler, gewichtet nach Anzahl der Bewertungen (inkl. heute):
         // wer die wenigsten hat, hat die größte Chance; jede Bewertung mehr halbiert sie.
