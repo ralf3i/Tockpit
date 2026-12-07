@@ -1045,6 +1045,14 @@ namespace Tockpit
                     LoadPhotosFromFolder();
                 };
                 menu.Items.Add(item);
+
+                var copyItem = new MenuItem { Header = "📋 Namen in die Zwischenablage" };
+                copyItem.Click += async (_, _) =>
+                {
+                    var name = _view.FirstNameFirst ? $"{student.FirstName} {student.LastName}" : $"{student.LastName} {student.FirstName}";
+                    if (Clipboard != null) await Clipboard.SetTextAsync(name);
+                };
+                menu.Items.Add(copyItem);
                 card.ContextMenu = menu;
                 menu.Open(card);
             };
