@@ -162,6 +162,7 @@ namespace Tockpit
             LoadView();
             LoadScoresFromExcel();
             LoadCumulativeScoresFromExcel();
+            LoadNoteFromExcel();
             LoadZoom();
             BuildCards();
 
@@ -354,6 +355,7 @@ namespace Tockpit
         {
             ExcelFilePath = newPath;
             try { File.WriteAllText(ExcelPathFile, newPath); } catch { }
+            LoadNoteFromExcel();
         }
 
         // ── Kein Pfad: Warnung ────────────────────────────────────────────────
@@ -590,6 +592,90 @@ namespace Tockpit
             LoadPhotosFromFolder();
             if (fail > 0) StatusLabel.Text += $"  · {fail} ohne WebUntis-Foto";
         }
+
+        // ── Notiz zur Klasse (Blatt "Notizen" der Excel-Datei, Zelle A2) ───────
+        // Die Excel-Datei gehört zu Klasse + Fach → die Notiz ist in jeder Stunde dieser Klasse zu sehen.
+        private const string NoteSheet = "Notizen";
+        private string _savedNote = "";
+        private bool _noteSaving;
+
+        private void LoadNoteFromExcel()
+        {
+            _savedNote = "";
+            var path = ExcelFilePath;
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try
+                {
+                    ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+                    using var pkg = new ExcelPackage(new FileInfo(path));
+                    var ws = pkg.Workbook.Worksheets.FirstOrDefault(s =>
+                        string.Equals(s.Name, NoteSheet, StringComparison.OrdinalIgnoreCase));
+                    _savedNote = ws?.Cells[2, 1].Value?.ToString()?.Trim() ?? "";
+                }
+                catch { }
+            }
+            NoteBox.Text = _savedNote;
+        }
+
+        /// <summary>Schreibt die Notiz ins Blatt "Notizen" (legt es nur an, wenn es etwas zu schreiben gibt).</summary>
+        private string WriteNote(ExcelPackage pkg)
+        {
+            var text = (NoteBox.Text ?? "").Trim();
+            var ws = pkg.Workbook.Worksheets.FirstOrDefault(s =>
+                string.Equals(s.Name, NoteSheet, StringComparison.OrdinalIgnoreCase));
+            if (ws == null)
+            {
+                if (text.Length == 0) return text;
+                ws = pkg.Workbook.Worksheets.Add(NoteSheet);
+                ws.Cells[1, 1].Value = "Notiz zur Klasse (wird in Tockpit oben im Sitzplan angezeigt)";
+                ws.Cells[1, 1].Style.Font.Bold = true;
+                ws.Column(1).Width = 100;
+                ws.Cells[2, 1].Style.WrapText = true;
+            }
+            ws.Cells[2, 1].Value = text.Length == 0 ? null : text;
+            return text;
+        }
+
+        private async Task SaveNoteAsync()
+        {
+            var text = (NoteBox.Text ?? "").Trim();
+            if (text == _savedNote || _noteSaving) return;   // Enter und LostFocus lösen beide aus
+            if (string.IsNullOrEmpty(ExcelFilePath))
+            { StatusLabel.Text = "⚠ Notiz nicht gespeichert – kein Excel-Pfad"; return; }
+            if (ExcelFileGuard.IsOpen(ExcelFilePath))
+            { StatusLabel.Text = "⚠ Notiz nicht gespeichert – Excel-Datei ist offen"; return; }
+            _noteSaving = true;
+            try { await SaveXlsxAsync(silent: true, refreshUi: false); }
+            finally { _noteSaving = false; }
+            if (_savedNote == text) StatusLabel.Text = "📝 Notiz gespeichert";
+        }
+
+        private async void NoteBox_LostFocus(object? sender, RoutedEventArgs e) => await SaveNoteAsync();
+
+        private async void NoteBox_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                // Shift+Enter: Zeilenumbruch einfügen (Enter allein beendet die Eingabe)
+                e.Handled = true;
+                var t = NoteBox.Text ?? "";
+                int a = Math.Min(NoteBox.SelectionStart, NoteBox.SelectionEnd), b = Math.Max(NoteBox.SelectionStart, NoteBox.SelectionEnd);
+                a = Math.Clamp(a, 0, t.Length); b = Math.Clamp(b, a, t.Length);
+                NoteBox.Text = t[..a] + "\n" + t[b..];
+                NoteBox.SelectionStart = NoteBox.SelectionEnd = NoteBox.CaretIndex = a + 1;
+            }
+            else if (e.Key == Key.Enter) { e.Handled = true; LeaveTextField(); await SaveNoteAsync(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; NoteBox.Text = _savedNote; LeaveTextField(); }
+        }
+
+        /// <summary>Fokus aus dem Eingabefeld nehmen (der Canvas selbst ist nicht fokussierbar).</summary>
+        private void LeaveTextField() => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+
+        private void NoteBox_TextChanged(object? sender, TextChangedEventArgs e) =>
+            ToolTip.SetTip(NoteBox, string.IsNullOrWhiteSpace(NoteBox.Text)
+                ? "Notiz zur Klasse – gilt für alle Stunden dieser Klasse, wird in der Excel-Datei (Blatt „Notizen“) gespeichert. Shift+Enter: neue Zeile, Enter: speichern, Esc: verwerfen"
+                : NoteBox.Text);
 
         // ── Score persistence ─────────────────────────────────────────────────
         private void LoadScoresFromExcel()
@@ -1565,6 +1651,20 @@ namespace Tockpit
 
         private void CloseBtn_Click(object? sender, RoutedEventArgs e) => Close();
 
+        private async void OpenFolderBtn_Click(object? sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(ExcelFilePath))
+            {
+                await DialogHelper.ShowMessageAsync(this, "Bitte zuerst unter ⚙ → Klasseneinstellungen einen Excel-Pfad setzen.",
+                    "Kein Pfad");
+                return;
+            }
+            var dir = Path.GetDirectoryName(ExcelFilePath);
+            if (File.Exists(ExcelFilePath)) DialogHelper.RevealInFileManager(ExcelFilePath);
+            else if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) DialogHelper.OpenPath(dir);
+            else await DialogHelper.ShowMessageAsync(this, $"Der Ordner existiert noch nicht:\n{dir}", "Ordner fehlt");
+        }
+
         private async void OpenExcelBtn_Click(object? sender, RoutedEventArgs e)
         {
             if (string.IsNullOrEmpty(ExcelFilePath))
@@ -1661,6 +1761,7 @@ namespace Tockpit
                 }
 
                 RefreshSumRow(ws);
+                var noteText = WriteNote(pkg);
 
                 if (File.Exists(tempPath)) File.Delete(tempPath);
                 pkg.SaveAs(new FileInfo(tempPath));
@@ -1701,6 +1802,7 @@ namespace Tockpit
                 }
                 File.Copy(tempPath, ExcelFilePath, overwrite: true);
                 File.Delete(tempPath);
+                _savedNote = noteText;
 
                 if (refreshUi)
                 {

@@ -46,6 +46,7 @@ namespace Tockpit
                 try { File.WriteAllText(ExcelPathFile, path); } catch { }
                 LoadScoresFromExcel();
                 LoadCumulativeScoresFromExcel();
+                LoadNoteFromExcel();
                 BuildCards();
                 LoadPhotosFromFolder();
                 return;
@@ -118,6 +119,7 @@ namespace Tockpit
             if (!await win.ShowDialog<bool>(this)) return;
             ExcelFilePath = pathBox.Text ?? "";
             try { File.WriteAllText(ExcelPathFile, ExcelFilePath); } catch { }
+            LoadNoteFromExcel();
         }
     }
 }

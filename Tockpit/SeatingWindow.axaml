@@ -28,6 +28,32 @@
         <Style Selector="Button.tb:disabled">
             <Setter Property="Opacity" Value="0.40"/>
         </Style>
+        <!-- Eingabefelder in der (immer dunklen) Leiste: hell, auch ohne Fokus gut sichtbar -->
+        <Style Selector="TextBox.bar">
+            <Setter Property="Foreground" Value="#1E2A3A"/>
+            <Setter Property="CaretBrush" Value="#1E2A3A"/>
+        </Style>
+        <Style Selector="TextBox.bar /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#E8EEF6"/>
+            <Setter Property="BorderBrush" Value="#8FA3BF"/>
+        </Style>
+        <Style Selector="TextBox.bar:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#F2F6FB"/>
+            <Setter Property="BorderBrush" Value="#AFC2DA"/>
+        </Style>
+        <Style Selector="TextBox.bar:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#4F8EF7"/>
+        </Style>
+        <Style Selector="TextBox.bar /template/ TextBlock#PART_Watermark, TextBox.bar /template/ TextBlock#PART_FloatingWatermark">
+            <Setter Property="Foreground" Value="#6B7A90"/>
+        </Style>
+        <Style Selector="TextBox.bar:pointerover /template/ TextBlock#PART_Watermark, TextBox.bar:focus /template/ TextBlock#PART_Watermark">
+            <Setter Property="Foreground" Value="#6B7A90"/>
+        </Style>
+        <Style Selector="TextBox.bar:pointerover, TextBox.bar:focus">
+            <Setter Property="Foreground" Value="#1E2A3A"/>
+        </Style>
     </Window.Styles>
     <Grid>
         <Grid.RowDefinitions>
@@ -54,6 +80,8 @@
                     <TextBlock x:Name="StatusLabel" Foreground="#FFB74D" FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,0,0" Grid.Row="1">
+                    <Button x:Name="OpenFolderBtn" Content="📁" Classes="tb" Background="#2E7D32" Margin="0,0,6,0" Padding="8,3" Click="OpenFolderBtn_Click"
+                            ToolTip.Tip="Ordner öffnen: zeigt den Ordner, in dem die Excel-Datei liegt (Datei ist markiert)"/>
                     <Button x:Name="OpenExcelBtn" Content="📂 Excel Öffnen" Classes="tb" Background="#2E7D32" Margin="0,0,10,0" Padding="10,3" Click="OpenExcelBtn_Click"
                             ToolTip.Tip="Speichert die Bewertungen und öffnet die Excel-Datei"/>
                     <Button x:Name="ExportCsvBtn" Content="⬇ Export" Classes="tb" Background="#1565C0" Margin="0,0,10,0" Padding="10,3"
@@ -101,8 +129,9 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="SearchBox" Grid.Column="0" Width="200" VerticalAlignment="Center"
+                <TextBox x:Name="SearchBox" Classes="bar" Grid.Column="0" Width="200" VerticalAlignment="Center"
                          FontSize="11" Padding="8,3" Watermark="🔍 Schüler suchen"
                          TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
                          ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren. Hotkey: ⌘F (Mac) bzw. Strg+F (Windows)"/>
@@ -124,7 +153,11 @@
                               ToolTip.Tip="Karten abwesender Schüler nicht anzeigen – nur bei „Automatisch anordnen“ (wird je Klasse gemerkt)"/>
                 </StackPanel>
                 </ThemeVariantScope>
-                <ThemeVariantScope Grid.Column="3" RequestedThemeVariant="Dark" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBox x:Name="NoteBox" Classes="bar" Grid.Column="3" Margin="16,0,12,0" VerticalAlignment="Center"
+                         FontSize="11" Padding="8,3" Watermark="📝 Notiz zur Klasse …" MaxLength="1000"
+                         TextWrapping="Wrap" MaxHeight="70"
+                         LostFocus="NoteBox_LostFocus" KeyDown="NoteBox_KeyDown" TextChanged="NoteBox_TextChanged"/>
+                <ThemeVariantScope Grid.Column="4" RequestedThemeVariant="Dark" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="NameOrderBtn" Content="Nach-/Vorname" FontSize="11" Padding="8,2"
                             VerticalAlignment="Center" Click="NameOrderBtn_Click"
                             ToolTip.Tip="Reihenfolge der Namen auf den Karten umschalten (wird je Klasse gemerkt)"/>
