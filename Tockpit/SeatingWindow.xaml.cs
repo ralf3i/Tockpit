@@ -301,7 +301,9 @@ namespace Tockpit
         public object MobileRate(int studentId, int delta, string reason)
         {
             var st = _students.FirstOrDefault(x => x.Id == studentId);
-            if (st != null && !st.IsAbsent && !_disabledStudents.Contains(studentId) && delta is 1 or -1)
+            if (st == null || st.IsAbsent || _disabledStudents.Contains(studentId)) return GetMobileState();
+            if (delta == 0) ResetToday(studentId, neutral: true);   // Tippen auf die Tageszahl → "Neutrale Mitarbeit"
+            else if (delta is 1 or -1)
                 AddScore(studentId, delta, string.IsNullOrWhiteSpace(reason) ? "(ohne Grund)" : reason);
             return GetMobileState();
         }
@@ -1349,15 +1351,17 @@ namespace Tockpit
         }
 
         // Klick auf die Tageszahl: nur diesen Schüler neutral (0) setzen oder seine heutige Bewertung löschen
+        private void ResetToday(int studentId, bool neutral)
+        {
+            _scores[studentId] = 0;
+            _reasons.Remove(studentId);
+            if (neutral) _rated.Add(studentId); else _rated.Remove(studentId);
+            RefreshScoreLabel(studentId);
+        }
+
         private void ShowTodayMenu(Control target, int studentId)
         {
-            void Reset(bool neutral)
-            {
-                _scores[studentId] = 0;
-                _reasons.Remove(studentId);
-                if (neutral) _rated.Add(studentId); else _rated.Remove(studentId);
-                RefreshScoreLabel(studentId);
-            }
+            void Reset(bool neutral) => ResetToday(studentId, neutral);
             var neutralItem = new MenuItem { Header = "⚪ Neutrale Mitarbeit (0)" };
             neutralItem.Click += (_, _) => Reset(neutral: true);
             var deleteItem = new MenuItem { Header = "🗑 Heutige Bewertungen löschen" };

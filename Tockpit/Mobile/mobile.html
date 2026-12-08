@@ -22,8 +22,11 @@
                font:16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; touch-action:manipulation; }
   header { position:sticky; top:0; z-index:5; background:var(--bg); padding:calc(env(safe-area-inset-top) + 10px) 12px 8px; }
   .title { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; }
-  .title b { font-size:17px; }
-  .title span { font-size:13px; color:var(--muted); white-space:nowrap; }
+  .title b { font-size:17px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .title span { font-size:13px; color:var(--muted); white-space:nowrap; margin-left:auto; }
+  .dice { flex:none; align-self:center; width:38px; height:34px; border-radius:10px; border:1px solid var(--line);
+          background:var(--card); font-size:20px; line-height:1; padding:0; }
+  .dice:active { background:var(--line); }
   .tools { display:flex; gap:8px; }
   .search { flex:1; position:relative; }
   .search input { width:100%; height:38px; border-radius:10px; border:1px solid var(--line); background:var(--card);
@@ -44,7 +47,9 @@
   .btn.minus { background:var(--minusbg); color:var(--minus); }
   .btn.plus { background:var(--plusbg); color:var(--plus); }
   .btn:disabled { opacity:.3; }
-  .score { width:34px; text-align:center; font-size:18px; font-weight:700; }
+  .score { width:34px; align-self:stretch; display:flex; align-items:center; justify-content:center;
+           font-size:18px; font-weight:700; border-radius:8px; cursor:pointer; }
+  .score:active { background:var(--line); }
   .stats { width:30px; text-align:right; font-size:12px; font-weight:700; line-height:1.3; color:var(--muted); }
   .absent { opacity:.45; }
   .empty { text-align:center; color:var(--muted); margin-top:40px; }
@@ -61,7 +66,8 @@
 </head>
 <body>
 <header>
-  <div class="title"><b id="title">Tockpit</b><span id="date"></span></div>
+  <div class="title"><b id="title">Tockpit</b><span id="date"></span>
+    <button id="dice" class="dice" aria-label="Würfeln" title="Zufälligen Schüler auswählen">🎲</button></div>
   <div class="tools">
     <div class="search">
       <input id="q" type="search" placeholder="Schüler suchen" autocomplete="off" autocorrect="off" spellcheck="false">
@@ -146,7 +152,7 @@
         <div class="name"><div>${name}</div>${reasons}</div>
         <div class="stats"><div>#${s.count}</div><div style="color:${totalColor}">${total}</div></div>
         <button class="btn minus" data-id="${s.id}" data-d="-1" ${s.canMinus ? '' : 'disabled'}>−</button>
-        <div class="score" style="color:${color}">${score}</div>
+        <div class="score" data-id="${s.id}" style="color:${color}">${score}</div>
         <button class="btn plus" data-id="${s.id}" data-d="1" ${s.canPlus ? '' : 'disabled'}>+</button>
       </div>`;
     }).join('');
@@ -208,14 +214,54 @@
     $('sheet').classList.add('open');
   }
 
+  // Tippen auf die Tageszahl: heute neutral (0) bewerten
+  function openNeutralSheet(id) {
+    const name = shortNames(state.students).get(id);
+    $('panel').innerHTML = `<h3>${esc(name)}</h3>` +
+      `<button class="opt" data-neutral="1">⚪ Neutrale Mitarbeit (0)</button>` +
+      `<button class="opt cancel" data-cancel="1">Abbrechen</button>`;
+    $('panel').onclick = e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      closeSheet();
+      if (b.dataset.neutral) rate(id, 0, '');
+    };
+    sheetOpen = true;
+    $('sheet').classList.add('open');
+  }
+
+  // Intelligenter Würfel wie am Laptop: anwesende Schüler, je weniger Bewertungen desto wahrscheinlicher
+  // (Gewicht halbiert sich je Bewertung mehr als das Minimum); nicht zweimal hintereinander derselbe.
+  let lastDiceId = null;
+  function rollDice() {
+    if (!state || !state.open) return;
+    let c = state.students.filter(s => !s.absent);
+    if (c.length === 0) return;
+    if (c.length > 1 && lastDiceId !== null) c = c.filter(s => s.id !== lastDiceId);
+    const min = Math.min(...c.map(s => s.count));
+    const w = c.map(s => Math.pow(0.5, s.count - min));
+    let roll = Math.random() * w.reduce((a, b) => a + b, 0);
+    let i = 0;
+    while (i < c.length - 1 && (roll -= w[i]) >= 0) i++;
+    const st = c[i];
+    lastDiceId = st.id;
+    $('q').value = mode === 'first' ? `${st.first} ${st.last}` : `${st.last} ${st.first}`;
+    $('q').blur();
+    render();
+    window.scrollTo(0, 0);
+  }
+
   function closeSheet() { sheetOpen = false; $('sheet').classList.remove('open'); }
 
   $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
   $('list').addEventListener('click', e => {
     const b = e.target.closest('button.btn');
-    if (b && !b.disabled) openSheet(+b.dataset.id, +b.dataset.d);
+    if (b && !b.disabled) return openSheet(+b.dataset.id, +b.dataset.d);
+    const sc = e.target.closest('.score');
+    if (sc) openNeutralSheet(+sc.dataset.id);
   });
   $('q').addEventListener('input', render);
+  $('dice').addEventListener('click', rollDice);
   $('clear').addEventListener('click', () => { $('q').value = ''; render(); });
   $('mode').addEventListener('click', () => {
     mode = mode === 'first' ? 'last' : 'first';
