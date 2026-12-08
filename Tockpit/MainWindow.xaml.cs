@@ -979,13 +979,25 @@ namespace Tockpit
 
         // Oeffnet den Ordner eine Ebene oberhalb des Excel-Ordners
         // (Excel-Ordner -> Gegenstands-Ordner); faellt auf den Excel-Ordner zurueck, falls nicht vorhanden
-        private async Task OpenParentFolderAsync(string xlPath)
+        private static string? FolderToOpen(string xlPath)
         {
             var excelDir = Path.GetDirectoryName(xlPath);
             var parentDir = Path.GetDirectoryName(excelDir);
-            var openDir = !string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir)
-                ? parentDir
-                : excelDir;
+            return !string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir) ? parentDir : excelDir;
+        }
+
+        // Eigener Tooltip für ein Symbol auf der Stundenkarte. Der Klick selbst wird weiterhin
+        // über die Position in outer.PointerReleased ausgewertet (das Symbol behandelt ihn nicht).
+        private static void BadgeTip(Border badge, string tip)
+        {
+            badge.IsHitTestVisible = true;
+            badge.Cursor = new Cursor(StandardCursorType.Hand);
+            ToolTip.SetTip(badge, tip);
+        }
+
+        private async Task OpenParentFolderAsync(string xlPath)
+        {
+            var openDir = FolderToOpen(xlPath);
             if (!string.IsNullOrEmpty(openDir) && Directory.Exists(openDir))
             {
                 DialogHelper.OpenPath(openDir);
@@ -1043,8 +1055,6 @@ namespace Tockpit
             + (isDouble ? " (Doppelstunde)" : "")
             + (teacher != "" ? $"\n{teacher}" : "") + (room != "" ? $"\n{room}" : "")
             + (lesson.Classes.Count > 0 ? $"\n{string.Join(", ", lesson.Classes.Select(c => c.Name))}" : "");
-            if (xlPath != null)
-                tooltipText += "\n\n📁 Klick oben-rechts: Ordner oeffnen\n📊 Daneben: Excel-Datei öffnen";
             if (exam != null)
             {
                 var examLabel = string.IsNullOrEmpty(exam.ExamType) ? "Prüfung" : exam.ExamType;
@@ -1200,6 +1210,7 @@ namespace Tockpit
                 };
                 Canvas.SetRight(badge, 0);
                 Canvas.SetTop(badge, 0);
+                BadgeTip(badge, $"📁 Ordner öffnen\n{FolderToOpen(xlPath)}");
                 canvas.Children.Add(badge);
 
                 var excelBadge = new Border
@@ -1221,6 +1232,7 @@ namespace Tockpit
                 };
                 Canvas.SetRight(excelBadge, 24);
                 Canvas.SetTop(excelBadge, 0);
+                BadgeTip(excelBadge, $"📊 Excel-Datei öffnen\n{xlPath}");
                 canvas.Children.Add(excelBadge);
             }
 
@@ -1276,6 +1288,7 @@ namespace Tockpit
                 };
                 Canvas.SetRight(moodleBadge, 0);
                 Canvas.SetTop(moodleBadge, 20);
+                BadgeTip(moodleBadge, $"📦 Moodle-Kurs öffnen\n{moodleCourse.FullName}");
                 canvas.Children.Add(moodleBadge);
             }
 
