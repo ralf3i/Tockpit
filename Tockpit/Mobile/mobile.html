@@ -41,7 +41,9 @@
   .row { display:flex; align-items:center; gap:8px; background:var(--card); border-radius:12px;
          padding:8px 8px 8px 12px; margin-bottom:6px; }
   .name { flex:1; min-width:0; }
-  .name div { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .name .nm { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
+  .name .nm.ell { text-overflow:ellipsis; }
+  .name .rest { color:var(--muted); }
   .name small { display:block; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .btn { width:46px; height:46px; border:0; border-radius:10px; font-size:24px; font-weight:600; }
   .btn.minus { background:var(--minusbg); color:var(--minus); }
@@ -97,8 +99,9 @@
 
   function updateModeButton() { $('mode').textContent = mode === 'first' ? 'Vorname N.' : 'Nachname V.'; }
 
-  // Kurzform: "Vorname N." bzw. "Nachname V."; bei Gleichheit wird der abgekürzte Teil verlängert
-  function shortNames(students) {
+  // Namensteile: head = "Vorname N" (bei Gleichheit länger, bis eindeutig), rest = Rest des zweiten Namens.
+  // Angezeigt wird der Rest grau; erst wenn er nicht mehr in die Zeile passt, wird gekürzt und "." angehängt.
+  function nameParts(students) {
     const main = s => mode === 'first' ? s.first : s.last;
     const other = s => mode === 'first' ? s.last : s.first;
     const result = new Map();
@@ -114,10 +117,40 @@
       while (len < maxLen && new Set(group.map(s => other(s).slice(0, len))).size < group.length) len++;
       for (const s of group) {
         const o = other(s);
-        result.set(s.id, o ? `${k} ${o.slice(0, len)}${o.length > len ? '.' : ''}` : k);
+        result.set(s.id, o ? { head: `${k} ${o.slice(0, len)}`, rest: o.slice(len) } : { head: k, rest: '' });
       }
     }
     return result;
+  }
+
+  // Kurzform als Text (für Überschriften): "Vorname N."
+  function shortNames(students) {
+    const parts = nameParts(students);
+    return new Map([...parts].map(([id, p]) => [id, p.head + (p.rest ? '.' : '')]));
+  }
+
+  function nameHtml(p) {
+    return `<div class="nm" data-rest="${esc(p.rest)}"><span class="in">${esc(p.head)}<span class="rest">${esc(p.rest)}</span></span></div>`;
+  }
+
+  // Grauen Rest so weit kürzen, dass er (mit ".") in die Zeile passt
+  function fitNames() {
+    // genaue (Bruchteil-)Breiten vergleichen, scrollWidth/clientWidth runden auf ganze Pixel
+    const fits = el => el.firstChild.getBoundingClientRect().width <= el.getBoundingClientRect().width - 0.5;
+    for (const el of document.querySelectorAll('.nm')) {
+      const rest = el.dataset.rest, r = el.querySelector('.rest');
+      r.textContent = rest;
+      el.classList.remove('ell');
+      if (fits(el)) continue;
+      let lo = 0, hi = Math.max(0, rest.length - 1);
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        r.textContent = rest.slice(0, mid) + '.';
+        if (fits(el)) lo = mid; else hi = mid - 1;
+      }
+      r.textContent = rest ? rest.slice(0, lo) + '.' : '';
+      if (!fits(el)) el.classList.add('ell');   // nicht einmal "Vorname N." passt → "…"
+    }
   }
 
   function render() {
@@ -132,7 +165,7 @@
     $('date').textContent = state.date;
 
     const words = norm($('q').value).split(/\s+/).filter(Boolean);
-    const names = shortNames(state.students);
+    const names = nameParts(state.students);
     const key = s => mode === 'first' ? `${s.first} ${s.last}` : `${s.last} ${s.first}`;
     const list = state.students
       .filter(s => { const n = norm(`${s.first} ${s.last}`); return words.every(w => n.includes(w)); })
@@ -141,21 +174,22 @@
     if (list.length === 0) { $('list').innerHTML = '<p class="empty">Kein Treffer</p>'; return; }
 
     $('list').innerHTML = list.map(s => {
-      const name = esc(names.get(s.id));
-      if (s.absent) return `<div class="row absent"><div class="name"><div>${name}</div><small>abwesend</small></div></div>`;
+      const name = nameHtml(names.get(s.id));
+      if (s.absent) return `<div class="row absent"><div class="name">${name}<small>abwesend</small></div></div>`;
       const score = s.rated ? (s.score > 0 ? '+' + s.score : s.score < 0 ? '−' + (-s.score) : '0') : '–';
       const color = !s.rated ? 'var(--muted)' : s.score > 0 ? 'var(--plus)' : s.score < 0 ? 'var(--minus)' : 'var(--fg)';
       const reasons = s.reasons.length ? `<small>${esc(s.reasons.join(' · '))}</small>` : '';
       const total = s.total > 0 ? '+' + s.total : s.total < 0 ? '−' + (-s.total) : '0';
       const totalColor = s.total > 0 ? 'var(--plus)' : s.total < 0 ? 'var(--minus)' : 'var(--muted)';
       return `<div class="row">
-        <div class="name"><div>${name}</div>${reasons}</div>
+        <div class="name">${name}${reasons}</div>
         <div class="stats"><div>#${s.count}</div><div style="color:${totalColor}">${total}</div></div>
         <button class="btn minus" data-id="${s.id}" data-d="-1" ${s.canMinus ? '' : 'disabled'}>−</button>
         <div class="score" data-id="${s.id}" style="color:${color}">${score}</div>
         <button class="btn plus" data-id="${s.id}" data-d="1" ${s.canPlus ? '' : 'disabled'}>+</button>
       </div>`;
     }).join('');
+    fitNames();
   }
 
   async function load() {
@@ -262,6 +296,7 @@
   });
   $('q').addEventListener('input', render);
   $('dice').addEventListener('click', rollDice);
+  window.addEventListener('resize', fitNames);   // auch beim Drehen des Handys
   $('clear').addEventListener('click', () => { $('q').value = ''; render(); });
   $('mode').addEventListener('click', () => {
     mode = mode === 'first' ? 'last' : 'first';
