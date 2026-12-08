@@ -7,6 +7,7 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (!SingleInstance.TryAcquire()) return;   // läuft schon → dort nach vorne geholt
         MigrateLegacyAppData();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
