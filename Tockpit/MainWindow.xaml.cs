@@ -977,17 +977,38 @@ namespace Tockpit
             }
         }
 
-        // Oeffnet den Ordner eine Ebene oberhalb des Excel-Ordners
-        // (Excel-Ordner -> Gegenstands-Ordner); faellt auf den Excel-Ordner zurueck, falls nicht vorhanden
-        private static string? FolderToOpen(string xlPath)
-        {
-            var excelDir = Path.GetDirectoryName(xlPath);
-            var parentDir = Path.GetDirectoryName(excelDir);
-            return !string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir) ? parentDir : excelDir;
-        }
+        // Ordner, in dem die Excel-Datei liegt
+        private static string? FolderToOpen(string xlPath) => Path.GetDirectoryName(xlPath);
 
         // Eigener Tooltip für ein Symbol auf der Stundenkarte. Der Klick selbst wird weiterhin
         // über die Position in outer.PointerReleased ausgewertet (das Symbol behandelt ihn nicht).
+        // Ordner-Symbol selbst gezeichnet (Emoji-Farben lassen sich nicht ändern): kräftig gelb,
+        // hintere Lasche etwas dunkler.
+        private static Control FolderIcon()
+        {
+            var back = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M0,1.5 Q0,0 1.5,0 L5.5,0 L7,1.5 L14.5,1.5 Q16,1.5 16,3 L16,11 L0,11 Z"),
+                Fill = new SolidColorBrush(Color.FromRgb(0xE8, 0xA3, 0x17)),
+            };
+            var front = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M0,4 Q0,3 1,3 L15,3 Q16,3 16,4 L16,11 Q16,12 15,12 L1,12 Q0,12 0,11 Z"),
+                Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xD5, 0x4F)),
+            };
+            var canvas = new Canvas { Width = 16, Height = 12, IsHitTestVisible = false };
+            canvas.Children.Add(back);
+            canvas.Children.Add(front);
+            return new Viewbox
+            {
+                Width = 12, Height = 9,
+                Child = canvas,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+            };
+        }
+
         private static void BadgeTip(Border badge, string tip)
         {
             badge.IsHitTestVisible = true;
@@ -995,10 +1016,14 @@ namespace Tockpit
             ToolTip.SetTip(badge, tip);
         }
 
-        private async Task OpenParentFolderAsync(string xlPath)
+        private async Task OpenExcelFolderAsync(string xlPath)
         {
             var openDir = FolderToOpen(xlPath);
-            if (!string.IsNullOrEmpty(openDir) && Directory.Exists(openDir))
+            if (File.Exists(xlPath))
+            {
+                DialogHelper.RevealInFileManager(xlPath);   // Ordner der Excel-Datei, Datei markiert
+            }
+            else if (!string.IsNullOrEmpty(openDir) && Directory.Exists(openDir))
             {
                 DialogHelper.OpenPath(openDir);
             }
@@ -1106,7 +1131,7 @@ namespace Tockpit
                 {
                     if (pos.X >= w - 28 && pos.Y <= 28)
                     {
-                        await OpenParentFolderAsync(xlPath);
+                        await OpenExcelFolderAsync(xlPath);
                         return;
                     }
                     if (pos.X >= w - 56 && pos.X < w - 28 && pos.Y <= 28)
@@ -1198,15 +1223,7 @@ namespace Tockpit
                     CornerRadius = new CornerRadius(0, 6, 0, 6),
                     Background = new SolidColorBrush(Color.FromArgb(210, 79, 142, 247)),
                     IsHitTestVisible = false,
-                    Child = new TextBlock
-                    {
-                        Text = "📁",
-                        FontSize = 11,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        IsHitTestVisible = false,
-                        Margin = new Thickness(0, 1, 0, 0)
-                    }
+                    Child = FolderIcon()
                 };
                 Canvas.SetRight(badge, 0);
                 Canvas.SetTop(badge, 0);
@@ -1274,7 +1291,7 @@ namespace Tockpit
                 {
                     Width = 24, Height = 20,
                     CornerRadius = new CornerRadius(0, 0, 0, 6),
-                    Background = new SolidColorBrush(Color.FromArgb(210, 74, 20, 140)),
+                    Background = new SolidColorBrush(Color.FromArgb(210, 126, 87, 194)),
                     IsHitTestVisible = false,
                     Child = new TextBlock
                     {
