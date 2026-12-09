@@ -1865,9 +1865,12 @@ namespace Tockpit
 
                 InitSheet(ws);
                 EnsureStudentRows(ws);
-                int col = FindOrCreateDateCol(ws, _dateStr);
+                // Stunde in der Zukunft ohne Bewertung/Abwesenheit: keine (leere) Datumsspalte anlegen
+                bool nothingToWrite = _lesson.ParsedDate.Date > DateTime.Today
+                    && !_students.Any(st => _rated.Contains(st.Id) || st.IsAbsent);
+                int col = nothingToWrite ? FindDateCol(ws, _dateStr) : FindOrCreateDateCol(ws, _dateStr);
 
-                for (int row = 2; row <= (ws.Dimension?.End.Row ?? 1); row++)
+                for (int row = 2; col > 0 && row <= (ws.Dimension?.End.Row ?? 1); row++)
                 {
                     if (!int.TryParse(ws.Cells[row, 1].Value?.ToString(), out int sid)) continue;
                     if (_disabledStudents.Contains(sid)) continue;
@@ -2011,11 +2014,19 @@ namespace Tockpit
             }
         }
 
-        private int FindOrCreateDateCol(ExcelWorksheet ws, string date)
+        private static int FindDateCol(ExcelWorksheet ws, string date)
         {
             int last = Math.Max(ws.Dimension?.End.Column ?? 3, 3);
             for (int c = 4; c <= last; c++)
                 if (ws.Cells[1, c].Value?.ToString() == date) return c;
+            return -1;
+        }
+
+        private int FindOrCreateDateCol(ExcelWorksheet ws, string date)
+        {
+            var found = FindDateCol(ws, date);
+            if (found > 0) return found;
+            int last = Math.Max(ws.Dimension?.End.Column ?? 3, 3);
             int nc = last + 1;
             ws.Column(nc).Width = 13;
             ws.Cells[1, nc].Value = date;
