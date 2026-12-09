@@ -19,6 +19,7 @@ public interface IMobileSession
 {
     object GetMobileState();
     object MobileRate(int studentId, int delta, string reason);
+    string? GetMobilePhotoPath(int studentId);
 }
 
 /// <summary>
@@ -116,6 +117,18 @@ public static class MobileServer
                 return Results.Json(await Dispatcher.UIThread.InvokeAsync(() => s.MobileRate(req.Id, req.Delta, reason)));
             });
 
+            app.MapGet("/api/{token}/photo/{id:int}", async (HttpContext ctx, string token, int id) =>
+            {
+                if (token != Token) return Results.NotFound();
+                var s = Current;
+                if (s == null) return Results.NotFound();
+                var path = await Dispatcher.UIThread.InvokeAsync(() => s.GetMobilePhotoPath(id));
+                var png = path == null ? null : await Task.Run(() => PhotoPng(path));
+                if (png == null) return Results.NotFound();
+                ctx.Response.Headers.CacheControl = "private, max-age=600";   // beim Neuzeichnen der Liste nicht neu laden
+                return Results.File(png, "image/png");
+            });
+
             await app.StartAsync();
             _app = app;
             HttpsActive = cert != null;
@@ -141,6 +154,31 @@ public static class MobileServer
         _app = null;
         if (app == null) return;
         try { await app.StopAsync(); await app.DisposeAsync(); } catch { }
+    }
+
+    // Fotos verkleinert ausliefern (Originale haben oft mehrere MB); Zwischenspeicher je Datei + Änderungszeit
+    private static readonly Dictionary<(string, DateTime), byte[]> _photoCache = new();
+
+    private static byte[]? PhotoPng(string path)
+    {
+        try
+        {
+            var key = (path, File.GetLastWriteTimeUtc(path));
+            lock (_photoCache)
+                if (_photoCache.TryGetValue(key, out var cached)) return cached;
+            using var input = new MemoryStream(File.ReadAllBytes(path));
+            using var bmp = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(input, 360);
+            using var output = new MemoryStream();
+            bmp.Save(output);
+            var bytes = output.ToArray();
+            lock (_photoCache)
+            {
+                if (_photoCache.Count > 200) _photoCache.Clear();
+                _photoCache[key] = bytes;
+            }
+            return bytes;
+        }
+        catch { return null; }
     }
 
     public record RateRequest(int Id, int Delta, string? Reason);

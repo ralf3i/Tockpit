@@ -55,6 +55,7 @@ namespace Tockpit
         // max. Anzahl "+" bzw. "−" je Schüler und Stunde (Datumsspalte)
         private const int MaxPerDirection = 2;
         private readonly Dictionary<int, AvImage> _photoImages = new();
+        private readonly Dictionary<int, string> _photoFiles = new();   // Foto-Datei je Schüler (für die Handy-Seite)
         // Foto-Feld: Kartenbreite 150 − Rand 2·2,5 − Abstand 2·8 = 129; Zeilenhöhe 112 − oberer Abstand 6 = 106
         private const double PhotoBoxW = 129, PhotoBoxH = 106;
         // Standard-Ausschnitt bei Hochformat: so viele Pixel oben abschneiden (wie bisher)
@@ -295,8 +296,21 @@ namespace Tockpit
                 canMinus = CanAdd(st.Id, -1),
                 count = TotalsFor(st.Id).Count,
                 total = TotalsFor(st.Id).Total,
+                photo = _photoFiles.ContainsKey(st.Id),
+                photoPos = MobilePhotoPos(st.Id),
             }).ToList(),
         };
+
+        public string? GetMobilePhotoPath(int studentId) =>
+            !_disabledStudents.Contains(studentId) && _photoFiles.TryGetValue(studentId, out var f) ? f : null;
+
+        // Bildausschnitt wie am Laptop als CSS object-position (Handy-Foto hat dasselbe Seitenverhältnis)
+        private string MobilePhotoPos(int id)
+        {
+            if (!_photoImages.TryGetValue(id, out var img) || img.Source is not Bitmap bmp) return "50% 20%";
+            var pct = Math.Round(PhotoOffset(id, bmp) * 100);
+            return IsLandscape(bmp) ? $"{pct}% 50%" : $"50% {pct}%";
+        }
 
         public object MobileRate(int studentId, int delta, string reason)
         {
@@ -401,6 +415,7 @@ namespace Tockpit
         private void LoadPhotosFromFolder()
         {
             _photoLog.Clear();
+            _photoFiles.Clear();
             var folder = (PhotoFolderBox.Text ?? "").Trim();
             if (string.IsNullOrEmpty(folder)) folder = _globalPhotoFolder;
 
@@ -451,6 +466,7 @@ namespace Tockpit
                 {
                     var bmp = LoadBitmap(match);
                     if (bmp == null) { errors++; continue; }
+                    _photoFiles[student.Id] = match;
                     if (_photoImages.TryGetValue(student.Id, out var imgEl))
                     {
                         imgEl.Source = bmp;
