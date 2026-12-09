@@ -90,6 +90,9 @@
                                     <Path Data="M 7,1 L 1,7 L 7,13" Stroke="#4F8EF7" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/>
                                 </Button>
                                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="NowBtn" Content="&#x25B6; Jetzt" Classes="modern-button" Margin="0,0,16,0" Height="30" FontSize="12" Padding="12,4"
+                                            Background="#2E7D32" Click="NowBtn_Click"
+                                            ToolTip.Tip="Sitzplan der Stunde öffnen, die gerade läuft (oder in den nächsten 15 Minuten beginnt)"/>
                                     <TextBlock x:Name="WeekLabel" FontSize="16" FontWeight="Bold" Foreground="#1E2A4A" VerticalAlignment="Center"/>
                                     <Button Content="Heute" Classes="modern-button" Margin="16,0,0,0" Height="30" FontSize="12" Padding="12,4" Click="TodayBtn_Click"/>
                                     <Button x:Name="OverlayBtn" Content="&#x1F465; Vergleich" Classes="modern-button" Margin="8,0,0,0" Height="30" FontSize="12" Padding="12,4"

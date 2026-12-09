@@ -588,6 +588,28 @@ namespace Tockpit
 
         private async void PrevWeek_Click(object? s, RoutedEventArgs e) { _currentWeekStart = _currentWeekStart.AddDays(-7); await LoadWeekAsync(_currentWeekStart); }
         private async void NextWeek_Click(object? s, RoutedEventArgs e) { _currentWeekStart = _currentWeekStart.AddDays(7); await LoadWeekAsync(_currentWeekStart); }
+        // "Jetzt": Stunde, die gerade läuft, sonst die nächste in höchstens 15 Minuten (Pause davor) → Sitzplan öffnen
+        private async void NowBtn_Click(object? s, RoutedEventArgs e)
+        {
+            if (!_isLoggedIn) return;
+            var monday = GetMonday(DateTime.Today);
+            if (_currentWeekStart != monday) { _currentWeekStart = monday; await LoadWeekAsync(monday); }
+            var now = DateTime.Now.TimeOfDay;
+            var groups = MergeAdjacentLessons(_lastLoadedLessons.Where(l => l.ParsedDate.Date == DateTime.Today).ToList())
+                .Where(g => g[0].Code != 1)
+                .ToList();
+            var group = groups.FirstOrDefault(g => g[0].ParsedStart <= now && now < g[^1].ParsedEnd)
+                     ?? groups.Where(g => g[0].ParsedStart > now && g[0].ParsedStart - now <= TimeSpan.FromMinutes(15))
+                              .OrderBy(g => g[0].ParsedStart).FirstOrDefault();
+            if (group == null)
+            {
+                await DialogHelper.ShowMessageAsync(this, "Gerade läuft keine Stunde von dir (und in den nächsten 15 Minuten beginnt auch keine).", "Jetzt");
+                return;
+            }
+            _selectedLesson = group[0];
+            await OpenStudentPanelAsync(group, showPanel: false);
+        }
+
         private async void TodayBtn_Click(object? s, RoutedEventArgs e) { _currentWeekStart = GetMonday(DateTime.Today); await LoadWeekAsync(_currentWeekStart); }
 
         private async Task LoadWeekAsync(DateTime weekStart)
