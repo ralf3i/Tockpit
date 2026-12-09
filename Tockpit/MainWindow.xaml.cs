@@ -55,7 +55,7 @@ namespace Tockpit
         // Belegt-Überlagerung: Kandidatenliste (Klassen+Lehrer, einmal geladen) und
         // pro (Typ, Id, Wochenmontag) gecachte Belegtzeiten. Auswahl liegt in _settings.OverlayElements.
         private List<UntisElement> _overlayCandidates = new();
-        private readonly Dictionary<(int Type, int Id, DateTime Week), List<(DateTime Date, int Start, int End)>> _overlayCache = new();
+        private readonly Dictionary<(int Type, int Id, DateTime Week), List<(DateTime Date, int Start, int End, string Info)>> _overlayCache = new();
 
         private readonly string[] SubjectColors = {
 "#4F8EF7","#27AE8F","#E67E22","#9B59B6","#E74C3C",
@@ -931,7 +931,7 @@ namespace Tockpit
         // Belegt-Bänder der Vergleichs-Auswahl hinter den eigenen Karten (ZIndex 5 < Karten 10):
         // pro 5-Min-Raster wird ermittelt, wer belegt ist; gleiche Belegung = ein Band.
         // Je mehr belegt, desto kräftiger die Farbe; weiß = alle frei. Tooltip nennt nur Namen + Zeiten.
-        private void AddOverlayBands(List<(int Col, int El, int Start, int End)> overlayTimes, int startMin, int rowCount, int grain)
+        private void AddOverlayBands(List<(int Col, int El, int Start, int End, string Info)> overlayTimes, int startMin, int rowCount, int grain)
         {
             var sel = _settings.OverlayElements;
             if (sel.Count == 0 || overlayTimes.Count == 0) return;
@@ -974,6 +974,40 @@ namespace Tockpit
                     }
                     i = j;
                 }
+            }
+
+            // Pro verglichener Stunde Klasse, Fach, Raum grau,
+            // rechtsbündig und vertikal zentriert. Gleiche Zeit (mehrere Lehrer) = mehrere Zeilen.
+            // Eigene Karten liegen darüber – sichtbar ist es also dort, wo man selbst frei hat.
+            foreach (var g in overlayTimes.GroupBy(o => (o.Col, o.Start, o.End)))
+            {
+                var (col, start, end) = g.Key;
+                int r0 = Math.Max(0, (start - startMin) / grain);
+                int r1 = Math.Min(rowCount, (end - startMin + grain - 1) / grain);
+                if (r1 <= r0) continue;
+                var lines = g.Where(o => o.Info.Length > 0)
+                             .Select(o => total > 1 ? $"{sel[o.El].Name}: {o.Info}" : o.Info)
+                             .Distinct().ToList();
+                var frame = new Border
+                {
+                    Margin = new Thickness(1, 0, 1, 0),
+                    IsHitTestVisible = false,
+                    Child = new TextBlock
+                    {
+                        Text = string.Join("\n", lines),
+                        FontSize = 11,
+                        Foreground = new SolidColorBrush(Color.FromRgb(0x70, 0x70, 0x70)),
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextAlignment = TextAlignment.Right,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        Margin = new Thickness(4, 0, 5, 0),
+                    },
+                };
+                Grid.SetRow(frame, 1 + r0); Grid.SetColumn(frame, col + 1);
+                Grid.SetRowSpan(frame, r1 - r0);
+                frame.ZIndex = 6;
+                TimetableGrid.Children.Add(frame);
             }
         }
 
@@ -1696,7 +1730,7 @@ namespace Tockpit
                 {
                     await sem.WaitAsync();
                     try { return (el, times: await _service.GetBusyTimesAsync(el, weekStart, weekStart.AddDays(4))); }
-                    catch { return (el, times: (List<(DateTime Date, int Start, int End)>?)null); }
+                    catch { return (el, times: (List<(DateTime Date, int Start, int End, string Info)>?)null); }
                     finally { sem.Release(); }
                 }));
                 foreach (var (el, times) in fetched)
@@ -1715,18 +1749,18 @@ namespace Tockpit
         }
 
         // Belegtzeiten aller gewählten Elemente in der Woche: (Spalte 0-4, Element-Index, Start-/Endminute).
-        private List<(int Col, int El, int Start, int End)> GetOverlayTimes(DateTime weekStart)
+        private List<(int Col, int El, int Start, int End, string Info)> GetOverlayTimes(DateTime weekStart)
         {
-            var result = new List<(int, int, int, int)>();
+            var result = new List<(int, int, int, int, string)>();
             var sel = _settings.OverlayElements;
             for (int i = 0; i < sel.Count; i++)
             {
                 if (!_overlayCache.TryGetValue((sel[i].Type, sel[i].Id, weekStart), out var times)) continue;
-                foreach (var (date, start, end) in times)
+                foreach (var (date, start, end, info) in times)
                 {
                     int col = (date.Date - weekStart.Date).Days;
                     if (col < 0 || col > 4 || end <= start) continue;
-                    result.Add((col, i, (start / 100) * 60 + start % 100, (end / 100) * 60 + end % 100));
+                    result.Add((col, i, (start / 100) * 60 + start % 100, (end / 100) * 60 + end % 100, info));
                 }
             }
             return result;

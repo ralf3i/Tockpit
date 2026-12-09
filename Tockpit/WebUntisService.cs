@@ -531,7 +531,7 @@ namespace Tockpit
         // Nur Zeiten (Datum + von/bis) einer Klasse/Lehrkraft, ohne entfallene Stunden und
         // ohne Gangaufsichten. REST v1 timetable/entries (wie Weboberfläche) statt JSON-RPC,
         // weil JSON-RPC neue Stundenplan-Wochen oft noch mit "no allowed date" sperrt.
-        public async Task<List<(DateTime Date, int Start, int End)>> GetBusyTimesAsync(UntisElement el, DateTime start, DateTime end)
+        public async Task<List<(DateTime Date, int Start, int End, string Info)>> GetBusyTimesAsync(UntisElement el, DateTime start, DateTime end)
         {
             if (string.IsNullOrEmpty(_jwt) || DateTime.UtcNow - _jwtFetchedUtc > TimeSpan.FromMinutes(10))
                 await FetchJwtAsync();
@@ -540,16 +540,42 @@ namespace Tockpit
                       $"&resourceType={resourceType}&resources={el.Id}&timetableType=STANDARD&layout=START_TIME";
             var (ok, body, status) = await GetRestAsync(url, 10000);
             if (!ok) throw new Exception($"{(int)status} {body}");
-            var result = new List<(DateTime, int, int)>();
+            var result = new List<(DateTime, int, int, string)>();
             foreach (var day in JObject.Parse(body)["days"] as JArray ?? new JArray())
                 foreach (var g in day["gridEntries"] as JArray ?? new JArray())
                 {
                     if (g["status"]?.ToString() == "CANCELLED" || g["type"]?.ToString() == "BREAK_SUPERVISION") continue;
                     if (!DateTime.TryParse(g["duration"]?["start"]?.ToString(), out var s) ||
                         !DateTime.TryParse(g["duration"]?["end"]?.ToString(), out var e)) continue;
-                    result.Add((s.Date, s.Hour * 100 + s.Minute, e.Hour * 100 + e.Minute));
+                    result.Add((s.Date, s.Hour * 100 + s.Minute, e.Hour * 100 + e.Minute, EntryInfo(g)));
                 }
             return result;
+        }
+
+        // "Klasse Fach Raum" eines REST-Stundeneintrags. Die Elemente stecken in position1..n
+        // jeweils als { current: { type, shortName }, removed: ... } – nur "current" zählt.
+        private static string EntryInfo(JToken g)
+        {
+            try { return EntryInfoCore(g); }
+            catch { return ""; }   // unbekanntes Format → nur das Band ohne Beschriftung
+        }
+
+        private static string EntryInfoCore(JToken g)
+        {
+            var found = new Dictionary<string, List<string>>();
+            foreach (var p in g.Children<JProperty>().Where(p => p.Name.StartsWith("position")))
+                foreach (var item in (p.Value as JArray ?? new JArray()).OfType<JObject>())
+                {
+                    // "current" ist bei entfernten Elementen null (JValue) – Indexer würde dort werfen
+                    var cur = item["current"] as JObject;
+                    var type = cur?["type"]?.ToString();
+                    var name = cur?["shortName"]?.ToString();
+                    if (string.IsNullOrEmpty(type) || string.IsNullOrEmpty(name)) continue;
+                    if (!found.TryGetValue(type, out var list)) found[type] = list = new();
+                    if (!list.Contains(name)) list.Add(name);
+                }
+            return string.Join(" ", new[] { "CLASS", "SUBJECT", "ROOM" }
+                .Where(found.ContainsKey).Select(t => string.Join(",", found[t])));
         }
 
         // Reads the real school-year boundaries from WebUntis. getTimetable rejects any
