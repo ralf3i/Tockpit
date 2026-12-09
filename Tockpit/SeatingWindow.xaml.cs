@@ -316,7 +316,7 @@ namespace Tockpit
         {
             var st = _students.FirstOrDefault(x => x.Id == studentId);
             if (st == null || st.IsAbsent || _disabledStudents.Contains(studentId)) return GetMobileState();
-            if (delta == 0) ResetToday(studentId, neutral: true);   // Tippen auf die Tageszahl → "Neutrale Mitarbeit"
+            if (delta == 0) ResetToday(studentId, neutral: true, reason);   // Tippen auf die Tageszahl → "Neutrale Mitarbeit"
             else if (delta is 1 or -1)
                 AddScore(studentId, delta, string.IsNullOrWhiteSpace(reason) ? "(ohne Grund)" : reason);
             return GetMobileState();
@@ -1481,10 +1481,12 @@ namespace Tockpit
         }
 
         // Klick auf die Tageszahl: nur diesen Schüler neutral (0) setzen oder seine heutige Bewertung löschen
-        private void ResetToday(int studentId, bool neutral)
+        // Neutral optional mit eigenem Text: als "○ Text" bei den Gründen (Excel-Kommentar), zählt als eine Bewertung
+        private void ResetToday(int studentId, bool neutral, string? reason = null)
         {
             _scores[studentId] = 0;
             _reasons.Remove(studentId);
+            if (neutral && !string.IsNullOrWhiteSpace(reason)) _reasons[studentId] = new List<string> { $"○ {reason.Trim()}" };
             if (neutral) _rated.Add(studentId); else _rated.Remove(studentId);
             RefreshScoreLabel(studentId);
         }
@@ -1494,10 +1496,17 @@ namespace Tockpit
             void Reset(bool neutral) => ResetToday(studentId, neutral);
             var neutralItem = new MenuItem { Header = "⚪ Neutrale Mitarbeit (0)" };
             neutralItem.Click += (_, _) => Reset(neutral: true);
+            var neutralTextItem = new MenuItem { Header = "✏️ Neutral mit eigenem Text …" };
+            neutralTextItem.Click += async (_, _) =>
+            {
+                var text = await DialogHelper.ShowInputAsync(this, "Text zur neutralen Mitarbeit (0):", "Neutrale Mitarbeit");
+                if (!string.IsNullOrWhiteSpace(text)) ResetToday(studentId, neutral: true, text);
+            };
             var deleteItem = new MenuItem { Header = "🗑 Heutige Bewertungen löschen" };
             deleteItem.Click += (_, _) => Reset(neutral: false);
             var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
             flyout.Items.Add(neutralItem);
+            flyout.Items.Add(neutralTextItem);
             flyout.Items.Add(deleteItem);
             flyout.ShowAt(target);
         }

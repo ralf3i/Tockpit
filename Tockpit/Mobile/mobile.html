@@ -274,10 +274,17 @@
     const name = shortNames(state.students).get(id);
     $('panel').innerHTML = `<h3>${esc(name)}</h3>` +
       `<button class="opt" data-neutral="1">⚪ Neutrale Mitarbeit (0)</button>` +
+      `<button class="opt custom" data-custom="1">✏️ Neutral mit eigenem Text …</button>` +
       `<button class="opt cancel" data-cancel="1">Abbrechen</button>`;
     $('panel').onclick = e => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.custom) {
+        const reason = prompt('Text zur neutralen Mitarbeit (0):');
+        if (!reason || !reason.trim()) return;
+        closeSheet();
+        return rate(id, 0, reason.trim());
+      }
       closeSheet();
       if (b.dataset.neutral) rate(id, 0, '');
     };
