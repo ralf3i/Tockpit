@@ -946,8 +946,32 @@ namespace Tockpit
                     Grid.SetRow(timeLine, nowGridRow); Grid.SetColumn(timeLine, 1);
                     Grid.SetColumnSpan(timeLine, 5);
                     timeLine.ZIndex = 55; TimetableGrid.Children.Add(timeLine);
+                    if (!_scrolledToNow) ScrollToNowLine(timeLine);
                 }
             }
+            // Unterricht heute schon vorbei → ganz nach unten (letzte Stunden des Tages sichtbar)
+            else if (!_scrolledToNow && workDays.Any(d => d.Date == DateTime.Today) && nowMin > endMin)
+                ScrollToNowLine(null);
+        }
+
+        // Beim ersten Anzeigen (Programmstart) so scrollen, dass die rote Zeitlinie sichtbar ist –
+        // nur wenn sie sonst unterhalb des sichtbaren Bereichs läge; sie kommt dann ins obere Drittel.
+        private bool _scrolledToNow;
+
+        // timeLine == null: ans Ende scrollen
+        private void ScrollToNowLine(Control? timeLine)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                double viewport = TimetableScroll.Viewport.Height;
+                if (viewport <= 0) return;   // noch nicht angeordnet → beim nächsten Aufbau erneut
+                _scrolledToNow = true;
+                if (timeLine == null) { TimetableScroll.ScrollToEnd(); return; }
+                var p = timeLine.TranslatePoint(new Point(0, 0), TimetableGrid);
+                if (p == null) return;
+                if (p.Value.Y < viewport - 40) return;
+                TimetableScroll.Offset = new Vector(0, Math.Max(0, p.Value.Y - viewport / 3));
+            }, DispatcherPriority.Loaded);
         }
 
         // Belegt-Bänder der Vergleichs-Auswahl hinter den eigenen Karten (ZIndex 5 < Karten 10):

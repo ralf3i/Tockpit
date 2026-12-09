@@ -109,7 +109,7 @@
                     </StackPanel>
                     <Border Grid.Row="1" Background="White" CornerRadius="10" BoxShadow="0 1 10 0 #14000000">
                         <Grid>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer x:Name="TimetableScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <Grid x:Name="TimetableGrid"/>
                             </ScrollViewer>
                             <TextBlock x:Name="NoDataText" Text="Keine Daten"
