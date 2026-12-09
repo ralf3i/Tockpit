@@ -92,6 +92,42 @@ public static class DialogHelper
         return await win.ShowDialog<string?>(owner);
     }
 
+    /// <summary>Mehrzeilige Texteingabe mit Vorgabetext; null bei Abbrechen/Esc. Enter = neue Zeile.</summary>
+    public static async Task<string?> ShowMultilineInputAsync(Window owner, string prompt, string title, string initial)
+    {
+        var box = new TextBox
+        {
+            Text = initial, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MinHeight = 120, MaxHeight = 300, Margin = new Avalonia.Thickness(0, 8, 0, 12),
+        };
+        var ok = new Button { Content = "Speichern", MinWidth = 80, Margin = new Avalonia.Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Abbrechen", IsCancel = true, MinWidth = 80 };
+        var win = new Window
+        {
+            Title = title, Width = 420, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Avalonia.Thickness(16),
+                Children =
+                {
+                    new TextBlock { Text = prompt, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    box,
+                    new StackPanel
+                    {
+                        Orientation = Avalonia.Layout.Orientation.Horizontal,
+                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+                        Children = { ok, cancel }
+                    }
+                }
+            }
+        };
+        ok.Click += (_, _) => win.Close(box.Text ?? "");
+        cancel.Click += (_, _) => win.Close(null);
+        win.Opened += (_, _) => { box.Focus(); box.CaretIndex = box.Text?.Length ?? 0; };
+        return await win.ShowDialog<string?>(owner);
+    }
+
     /// <param name="filters">Je Eintrag: Anzeigename + Dateiendungen ohne Punkt, z.B. ("Excel-Dateien", "xlsx")</param>
     public static async Task<string?> PickOpenFileAsync(Window owner, string title, params (string Name, string[] Patterns)[] filters)
     {

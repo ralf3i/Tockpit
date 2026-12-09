@@ -488,6 +488,112 @@ namespace Tockpit
             }
         }
 
+        // ── Persönliche Notizen je Schüler (z. B. Allergien) ─────────────────
+        // Eine Datei für alle Klassen/Fächer: Seating/student_notes.json, Schlüssel = WebUntis-Schüler-Id.
+        // Gesundheitsdaten → nur lokal im Datenordner, nur für den eigenen Benutzer lesbar.
+        private sealed class StudentNote { public string Name { get; set; } = ""; public string Note { get; set; } = ""; }
+        private Dictionary<int, StudentNote>? _studentNotesCache;
+        private readonly Dictionary<int, AvBorder> _noteIcons = new();
+        private string StudentNotesFile => Path.Combine(SeatingDir, "student_notes.json");
+
+        private Dictionary<int, StudentNote> _studentNotes
+        {
+            get
+            {
+                if (_studentNotesCache != null) return _studentNotesCache;
+                try
+                {
+                    if (File.Exists(StudentNotesFile))
+                        _studentNotesCache = JsonConvert.DeserializeObject<Dictionary<int, StudentNote>>(File.ReadAllText(StudentNotesFile));
+                }
+                catch { /* dann leer */ }
+                return _studentNotesCache ??= new Dictionary<int, StudentNote>();
+            }
+        }
+
+        private string StudentNoteText(int id) => _studentNotes.TryGetValue(id, out var n) ? n.Note : "";
+
+        private bool SaveStudentNotes()
+        {
+            try
+            {
+                Directory.CreateDirectory(SeatingDir);
+                File.WriteAllText(StudentNotesFile, JsonConvert.SerializeObject(_studentNotes, Formatting.Indented));
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(StudentNotesFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private async Task EditStudentNoteAsync(StudentInfo student)
+        {
+            var name = $"{student.FirstName} {student.LastName}";
+            var text = await DialogHelper.ShowMultilineInputAsync(this,
+                $"Notiz zu {name} (z. B. Allergien) – gilt in allen Klassen und Fächern, nur lokal gespeichert:",
+                "Notiz zum Schüler", StudentNoteText(student.Id));
+            if (text == null) return;
+            text = text.Trim();
+            if (text == StudentNoteText(student.Id)) return;
+            if (text.Length == 0) _studentNotes.Remove(student.Id);
+            else _studentNotes[student.Id] = new StudentNote { Name = $"{student.LastName} {student.FirstName}", Note = text };
+            if (!SaveStudentNotes())
+                await DialogHelper.ShowErrorAsync(this, $"Notiz konnte nicht gespeichert werden:\n{StudentNotesFile}");
+            UpdateNoteIcon(student.Id);
+        }
+
+        // Notizzettel links oben im Foto: sichtbar, wenn es eine Notiz gibt; sonst nur schwach beim Überfahren des Fotos
+        private AvBorder CreateNoteIcon(StudentInfo student, AvBorder photoBorder)
+        {
+            var paper = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M1,0 L11,0 L15,4 L15,15 Q15,16 14,16 L1,16 Q0,16 0,15 L0,1 Q0,0 1,0 Z"),
+                Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0x66)),
+                Stroke = new SolidColorBrush(Color.FromRgb(0xC9, 0x9A, 0x06)), StrokeThickness = 0.8,
+            };
+            var fold = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M11,0 L11,4 L15,4 Z"),
+                Fill = new SolidColorBrush(Color.FromRgb(0xE8, 0xB8, 0x2E)),
+            };
+            var lines = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M3,6.5 L12,6.5 M3,9.5 L12,9.5 M3,12.5 L9,12.5"),
+                Stroke = new SolidColorBrush(Color.FromRgb(0x8A, 0x6D, 0x10)), StrokeThickness = 1,
+            };
+            var canvas = new Canvas { Width = 16, Height = 16 };
+            canvas.Children.Add(paper); canvas.Children.Add(fold); canvas.Children.Add(lines);
+            var icon = new AvBorder
+            {
+                Width = 20, Height = 20, Margin = new Thickness(3),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Background = Brushes.Transparent,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = new Viewbox { Width = 17, Height = 17, Child = canvas },
+            };
+            // Klick öffnet den Editor (Ereignis abfangen, sonst startet das Verschieben der Karte)
+            icon.PointerPressed += (_, e) => e.Handled = true;
+            icon.PointerReleased += async (_, e) =>
+            {
+                if (e.InitialPressMouseButton != MouseButton.Left) return;
+                e.Handled = true;
+                await EditStudentNoteAsync(student);
+            };
+            photoBorder.PointerEntered += (_, _) => { if (StudentNoteText(student.Id) == "") icon.Opacity = 0.45; };
+            photoBorder.PointerExited += (_, _) => { if (StudentNoteText(student.Id) == "") icon.Opacity = 0; };
+            _noteIcons[student.Id] = icon;
+            UpdateNoteIcon(student.Id);
+            return icon;
+        }
+
+        private void UpdateNoteIcon(int id)
+        {
+            if (!_noteIcons.TryGetValue(id, out var icon)) return;
+            var note = StudentNoteText(id);
+            icon.Opacity = note == "" ? (icon.IsPointerOver ? 0.45 : 0) : 1;
+            ToolTip.SetTip(icon, note == "" ? "Notiz anlegen (z. B. Allergien)" : note);
+        }
+
         private static bool IsLandscape(Bitmap bmp) => bmp.Size.Width / Math.Max(1, bmp.Size.Height) >= PhotoBoxW / PhotoBoxH;
 
         /// <summary>0 = oberer (bzw. linker) Bildrand sichtbar, 1 = unterer (bzw. rechter).
@@ -834,6 +940,7 @@ namespace Tockpit
             _countLabels.Clear();
             _totalLabels.Clear();
             _photoImages.Clear();
+            _noteIcons.Clear();
             _initialsLabels.Clear();
             _selectedCards.Clear();
 
@@ -1037,6 +1144,7 @@ namespace Tockpit
                 SavePhotoOffsets();
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
             photoGrid.Children.Add(imgEl);
+            photoGrid.Children.Add(CreateNoteIcon(student, photoBorder));
             photoBorder.Child = photoGrid;
             Grid.SetRow(photoBorder, 0);
             outer.Children.Add(photoBorder);
@@ -1220,6 +1328,10 @@ namespace Tockpit
                     if (Clipboard != null) await Clipboard.SetTextAsync(name);
                 };
                 menu.Items.Add(copyItem);
+
+                var noteItem = new MenuItem { Header = StudentNoteText(student.Id) == "" ? "🗒 Notiz anlegen …" : "🗒 Notiz bearbeiten …" };
+                noteItem.Click += async (_, _) => await EditStudentNoteAsync(student);
+                menu.Items.Add(noteItem);
                 card.ContextMenu = menu;
                 menu.Open(card);
             };
