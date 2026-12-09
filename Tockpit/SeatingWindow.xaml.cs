@@ -1027,6 +1027,8 @@ namespace Tockpit
                 var name = _view.FirstNameFirst ? $"{st.FirstName} {st.LastName}" : $"{st.LastName} {st.FirstName}";
                 sb.AppendLine($"{Field(name)};{(st.IsAbsent ? "0" : "1")}");
             }
+            // Formel statt Wert, damit Excel mitrechnet; CSV-Formeln liest Excel in der eigenen Sprache → SUMME
+            sb.AppendLine(_students.Count > 0 ? $"Summe;=SUMME(B2:B{_students.Count + 1})" : "Summe;0");
             try
             {
                 await File.WriteAllTextAsync(path, sb.ToString(), new System.Text.UTF8Encoding(true));
