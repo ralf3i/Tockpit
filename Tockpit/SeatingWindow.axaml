@@ -45,6 +45,19 @@
             <Setter Property="Background" Value="White"/>
             <Setter Property="BorderBrush" Value="#4F8EF7"/>
         </Style>
+        <!-- Klassennotiz mit Inhalt: gelb wie ein Merkzettel (beim Bearbeiten weiß wie die anderen Felder) -->
+        <Style Selector="TextBox.bar.filled /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#FFF1A8"/>
+            <Setter Property="BorderBrush" Value="#E0A800"/>
+        </Style>
+        <Style Selector="TextBox.bar.filled:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#FFF6C8"/>
+            <Setter Property="BorderBrush" Value="#E0A800"/>
+        </Style>
+        <Style Selector="TextBox.bar.filled:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#4F8EF7"/>
+        </Style>
         <Style Selector="TextBox.bar /template/ TextBlock#PART_Watermark, TextBox.bar /template/ TextBlock#PART_FloatingWatermark">
             <Setter Property="Foreground" Value="#6B7A90"/>
         </Style>

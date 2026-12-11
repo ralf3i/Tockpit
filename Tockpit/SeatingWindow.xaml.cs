@@ -796,10 +796,13 @@ namespace Tockpit
         /// <summary>Fokus aus dem Eingabefeld nehmen (der Canvas selbst ist nicht fokussierbar).</summary>
         private void LeaveTextField() => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
 
-        private void NoteBox_TextChanged(object? sender, TextChangedEventArgs e) =>
+        private void NoteBox_TextChanged(object? sender, TextChangedEventArgs e)
+        {
+            NoteBox.Classes.Set("filled", !string.IsNullOrWhiteSpace(NoteBox.Text));
             ToolTip.SetTip(NoteBox, string.IsNullOrWhiteSpace(NoteBox.Text)
                 ? "Notiz zur Klasse – gilt für alle Stunden dieser Klasse, wird in der Excel-Datei (Blatt „Notizen“) gespeichert. Shift+Enter: neue Zeile, Enter: speichern, Esc: verwerfen"
                 : NoteBox.Text);
+        }
 
         // ── Score persistence ─────────────────────────────────────────────────
         private void LoadScoresFromExcel()
