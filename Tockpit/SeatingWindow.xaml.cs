@@ -301,6 +301,7 @@ namespace Tockpit
                 total = TotalsFor(st.Id).Total,
                 photo = _photoFiles.ContainsKey(st.Id),
                 photoPos = MobilePhotoPos(st.Id),
+                photoFit = _photoFit.Contains(st.Id),
             }).ToList(),
         };
 
@@ -420,8 +421,15 @@ namespace Tockpit
             if (e.InitialPressMouseButton != MouseButton.Left) return;
             var item = new MenuItem { Header = "📂 Fotoordner öffnen" };
             item.Click += (_, _) => OpenPhotoFolder();
+            var fitAll = new MenuItem { Header = "🖼 Alle Fotos – ganzes Foto zeigen" };
+            fitAll.Click += (_, _) => SetPhotoFitAll(true);
+            var fillAll = new MenuItem { Header = "↔ Alle Fotos – an Breite einpassen" };
+            fillAll.Click += (_, _) => SetPhotoFitAll(false);
             var menu = new ContextMenu();
             menu.Items.Add(item);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(fitAll);
+            menu.Items.Add(fillAll);
             menu.Open(StatusLabel);
             e.Handled = true;
         }
@@ -647,6 +655,55 @@ namespace Tockpit
             return overflow <= 0 ? 0 : Math.Min(1, DefaultPhotoTopCrop / overflow);
         }
 
+        // ── Ganzes Foto zeigen (einpassen statt zuschneiden), je Schüler ────
+        private HashSet<int>? _photoFitCache;
+        private string PhotoFitFile => Path.Combine(SeatingDir, "photo_fit.json");
+
+        private HashSet<int> _photoFit
+        {
+            get
+            {
+                if (_photoFitCache != null) return _photoFitCache;
+                try
+                {
+                    if (File.Exists(PhotoFitFile))
+                        _photoFitCache = JsonConvert.DeserializeObject<HashSet<int>>(File.ReadAllText(PhotoFitFile));
+                }
+                catch { /* dann leer */ }
+                return _photoFitCache ??= new HashSet<int>();
+            }
+        }
+
+        private void TogglePhotoFit(int id)
+        {
+            if (!_photoFit.Remove(id)) _photoFit.Add(id);
+            SavePhotoFit();
+            RelayoutPhoto(id);
+        }
+
+        // Setzt die Einstellung für alle Schüler dieser Stunde; einzelne lassen sich danach wieder umschalten.
+        private void SetPhotoFitAll(bool fit)
+        {
+            foreach (var st in _students)
+            {
+                if (fit) _photoFit.Add(st.Id); else _photoFit.Remove(st.Id);
+                RelayoutPhoto(st.Id);
+            }
+            SavePhotoFit();
+        }
+
+        private void RelayoutPhoto(int id)
+        {
+            if (_photoImages.TryGetValue(id, out var img) && img.Source is Bitmap bmp)
+                LayoutPhoto(id, img, bmp);
+        }
+
+        private void SavePhotoFit()
+        {
+            try { Directory.CreateDirectory(SeatingDir); File.WriteAllText(PhotoFitFile, JsonConvert.SerializeObject(_photoFit.OrderBy(i => i))); }
+            catch { /* nur Komfort */ }
+        }
+
         private void SavePhotoOffsets()
         {
             try { Directory.CreateDirectory(SeatingDir); File.WriteAllText(PhotoOffsetsFile, JsonConvert.SerializeObject(_photoOffsets)); }
@@ -659,7 +716,17 @@ namespace Tockpit
             double ratio = bmp.Size.Width / Math.Max(1, bmp.Size.Height);
             double off = PhotoOffset(id, bmp);
             img.VerticalAlignment = VerticalAlignment.Top;
-            if (IsLandscape(bmp))
+            if (_photoFit.Contains(id))
+            {
+                // ganzes Foto, mittig – freie Fläche bleibt grau (Hintergrund der Fotobox)
+                double scale = Math.Min(PhotoBoxW / Math.Max(1, bmp.Size.Width), PhotoBoxH / Math.Max(1, bmp.Size.Height));
+                img.Width = bmp.Size.Width * scale;
+                img.Height = bmp.Size.Height * scale;
+                img.HorizontalAlignment = HorizontalAlignment.Center;
+                img.VerticalAlignment = VerticalAlignment.Center;
+                img.Margin = new Thickness(0);
+            }
+            else if (IsLandscape(bmp))
             {
                 img.Height = PhotoBoxH;
                 img.Width = PhotoBoxH * ratio;
@@ -1187,6 +1254,7 @@ namespace Tockpit
             photoBorder.AddHandler(PointerWheelChangedEvent, (_, e) =>
             {
                 if ((e.KeyModifiers & KeyModifiers.Shift) == 0 || imgEl.Source is not Bitmap) return;
+                if (_photoFit.Contains(photoSid) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt)) { e.Handled = true; return; }
                 e.Handled = true;
                 // Shift+Rad liefert je nach Plattform Delta.Y oder Delta.X
                 double d = Math.Abs(e.Delta.Y) > Math.Abs(e.Delta.X) ? e.Delta.Y : e.Delta.X;
@@ -1393,6 +1461,16 @@ namespace Tockpit
                 var noteItem = new MenuItem { Header = StudentNoteText(student.Id) == "" ? "🗒 Notiz anlegen …" : "🗒 Notiz bearbeiten …" };
                 noteItem.Click += async (_, _) => await EditStudentNoteAsync(student);
                 menu.Items.Add(noteItem);
+
+                var fitItem = new MenuItem
+                {
+                    Header = "🖼 Ganzes Foto zeigen (nicht zuschneiden)",
+                    ToggleType = MenuItemToggleType.CheckBox,
+                    IsChecked = _photoFit.Contains(sid),
+                    IsEnabled = _photoImages.TryGetValue(sid, out var fitImg) && fitImg.Source is Bitmap,
+                };
+                fitItem.Click += (_, _) => TogglePhotoFit(sid);
+                menu.Items.Add(fitItem);
                 card.ContextMenu = menu;
                 menu.Open(card);
             };

@@ -145,7 +145,7 @@
   function bigNameHtml(s) {
     const initials = esc((s.first[0] || '') + (s.last[0] || ''));
     const pic = s.photo
-      ? `<div class="pic" data-ini="${initials}"><img src="${api('photo/' + s.id)}" style="object-position:${esc(s.photoPos)}" alt=""
+      ? `<div class="pic" data-ini="${initials}"><img src="${api('photo/' + s.id)}" style="${s.photoFit ? 'object-fit:contain' : 'object-position:' + esc(s.photoPos)}" alt=""
            onerror="this.parentNode.textContent=this.parentNode.dataset.ini"></div>`
       : `<div class="pic">${initials}</div>`;
     const [a, b] = mode === 'first' ? [s.first, s.last] : [s.last, s.first];
