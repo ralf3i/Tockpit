@@ -147,7 +147,14 @@
                 <TextBox x:Name="SearchBox" Classes="bar" Grid.Column="0" Width="200" VerticalAlignment="Center"
                          FontSize="11" Padding="8,3" Watermark="🔍 Schüler suchen"
                          TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
-                         ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren. Hotkey: ⌘F (Mac) bzw. Strg+F (Windows)"/>
+                         ToolTip.Tip="Name eingeben – andere Karten werden abgeblendet. Enter: zum Treffer, Esc: leeren. Hotkey: ⌘F (Mac) bzw. Strg+F (Windows)">
+                    <TextBox.InnerRightContent>
+                        <Button x:Name="SearchClearBtn" Content="✕" IsVisible="False" Click="SearchClearBtn_Click"
+                                Background="Transparent" BorderThickness="0" Padding="6,0" Margin="0,0,2,0"
+                                FontSize="11" Foreground="#6B7A90" Cursor="Hand" VerticalAlignment="Center"
+                                ToolTip.Tip="Suche leeren"/>
+                    </TextBox.InnerRightContent>
+                </TextBox>
                 <!-- Leiste ist immer dunkel: Checkboxen im dunklen Fluent-Schema, sonst werden Text/Haken
                      bei Hover und angehakt dunkel und sind kaum lesbar -->
                 <Button x:Name="DiceBtn" Grid.Column="1" Content="🎲 Würfel" Classes="tb" Background="#6A1B9A"

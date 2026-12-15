@@ -993,7 +993,13 @@ namespace Tockpit
         // ("bozn" findet "Božnik"). Enter springt zum ersten Treffer, Esc leert das Feld.
         private readonly Dictionary<int, double> _baseOpacity = new();
 
-        private void SearchBox_TextChanged(object? sender, TextChangedEventArgs e) => ApplySearch(scrollToFirst: true);
+        private void SearchBox_TextChanged(object? sender, TextChangedEventArgs e)
+        {
+            SearchClearBtn.IsVisible = !string.IsNullOrEmpty(SearchBox.Text);
+            ApplySearch(scrollToFirst: true);
+        }
+
+        private void SearchClearBtn_Click(object? sender, RoutedEventArgs e) => SearchBox.Text = "";
 
         private void SearchBox_KeyDown(object? sender, KeyEventArgs e)
         {
