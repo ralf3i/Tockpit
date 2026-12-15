@@ -476,12 +476,7 @@ namespace Tockpit
             {
                 var expectedFileName = PhotoFileName(student);
                 var expectedBase = Path.GetFileNameWithoutExtension(expectedFileName);
-                var match = existingFiles.FirstOrDefault(f =>
-                {
-                    var n = Path.GetFileNameWithoutExtension(f);
-                    var b = System.Text.RegularExpressions.Regex.Replace(n, @"\.\d+$", "");
-                    return string.Equals(b, expectedBase, StringComparison.OrdinalIgnoreCase);
-                });
+                var match = FindPhotoFile(existingFiles, student);
 
                 if (match == null)
                 {
@@ -2208,8 +2203,42 @@ namespace Tockpit
         private static string SanitizeFileName(string s) =>
             string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
+        // Dateiname ohne fremde Sonderzeichen (Altinbaş → Altinbas, Šimić → Simic); deutsche Umlaute und ß bleiben.
+        // Sonst Probleme mit Unicode-Normalisierung (NFC/NFD), ş vs. ș usw.
         private static string PhotoFileName(StudentInfo s) =>
-            SanitizeLastName(s.LastName) + "_" + s.FirstName.Trim() + ".jpg";
+            SanitizeLastName(FoldToAscii(s.LastName)) + "_" + FoldToAscii(s.FirstName.Trim()) + ".jpg";
+
+        private static string FoldToAscii(string s)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var ch in s.Normalize(System.Text.NormalizationForm.FormC))
+            {
+                if ("äöüÄÖÜß".Contains(ch)) { sb.Append(ch); continue; }
+                foreach (var c in ch.ToString().Normalize(System.Text.NormalizationForm.FormD))
+                {
+                    if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+                    sb.Append(c switch
+                    {
+                        'ı' => "i", 'İ' => "I", 'ł' => "l", 'Ł' => "L", 'ø' => "o", 'Ø' => "O",
+                        'đ' => "d", 'Đ' => "D", 'æ' => "ae", 'Æ' => "AE", 'œ' => "oe", 'Œ' => "OE",
+                        _ => c.ToString(),
+                    });
+                }
+            }
+            return sb.ToString();
+        }
+
+        // Passende Fotodatei (auch "Name.2.jpg"); echte Bilder vor leeren Platzhaltern.
+        private static string? FindPhotoFile(IEnumerable<string> files, StudentInfo s)
+        {
+            var expected = Path.GetFileNameWithoutExtension(PhotoFileName(s));
+            return files
+                .Where(f => string.Equals(
+                    System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(f), @"\.\d+$", ""),
+                    expected, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(f => new FileInfo(f).Length > 0)
+                .FirstOrDefault();
+        }
 
         private static string SanitizeLastName(string s) =>
             string.Concat(s.Select(c =>
