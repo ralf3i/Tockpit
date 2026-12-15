@@ -29,6 +29,8 @@ namespace Tockpit
         private readonly WebUntisService _service;
         private readonly string _lessonKey;
         private readonly string _dateStr;
+        private string _titleBase = "";
+        private string _windowTitleBase = "Sitzplan";
         private readonly string _className;
         private readonly string _globalPhotoFolder;
 
@@ -140,11 +142,12 @@ namespace Tockpit
             _dateStr = _lesson.ParsedDate.ToString("yyyy-MM-dd");
 
             var lastLesson = allLessons.Last();
-            TitleLabel.Text = $"{subj}  {classes}  –  {day}";
+            _titleBase = $"{subj}  {classes}  –  {day}";
+            _windowTitleBase = $"Sitzplan — {subj} {classes}";
+            UpdateTitleCount();
             DateLabel.Text = $"{_lesson.ParsedDate:dd.MM.yyyy}  " +
                                $"{_lesson.ParsedStart:hh\\:mm}–{lastLesson.ParsedEnd:hh\\:mm}" +
                                (allLessons.Count > 1 ? $"  ({allLessons.Count}×)" : "");
-            Title = $"Sitzplan — {subj} {classes}";
 
             // SeatingDir MUSS vor Load* existieren
             Directory.CreateDirectory(SeatingDir);
@@ -409,6 +412,28 @@ namespace Tockpit
             if (!excelOpen) await SaveXlsxAsync(silent: true, refreshUi: false);
             _forceClose = true;
             Close();
+        }
+
+        // Klick auf die Statuszeile: Kontextmenü mit "Fotoordner öffnen"
+        private void StatusLabel_PointerReleased(object? sender, PointerReleasedEventArgs e)
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            var item = new MenuItem { Header = "📂 Fotoordner öffnen" };
+            item.Click += (_, _) => OpenPhotoFolder();
+            var menu = new ContextMenu();
+            menu.Items.Add(item);
+            menu.Open(StatusLabel);
+            e.Handled = true;
+        }
+
+        private void OpenPhotoFolder()
+        {
+            var folder = (PhotoFolderBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(folder)) folder = _globalPhotoFolder;
+            if (string.IsNullOrEmpty(folder)) { StatusLabel.Text = "⚠ Kein Foto-Ordner"; return; }
+            var classDir = Path.Combine(folder, _className);
+            try { Directory.CreateDirectory(classDir); } catch { }
+            DialogHelper.OpenPath(Directory.Exists(classDir) ? classDir : folder);
         }
 
         // ── Photo loading ─────────────────────────────────────────────────────
@@ -950,8 +975,17 @@ namespace Tockpit
                 .ToDictionary(x => x.Id, x => x.Pos);
         }
 
+        // Titel mit Anzahl der Anwesenden (nicht abwesend, nicht deaktiviert)
+        private void UpdateTitleCount()
+        {
+            int present = _students.Count(st => !st.IsAbsent && !_disabledStudents.Contains(st.Id));
+            TitleLabel.Text = $"{_titleBase}  ({present})";
+            Title = $"{_windowTitleBase} ({present})";
+        }
+
         private void BuildCards()
         {
+            UpdateTitleCount();
             SeatingCanvas.Children.Clear();
             _scoreLabels.Clear();
             _plusBtns.Clear();

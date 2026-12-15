@@ -90,7 +90,8 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Grid.ColumnSpan="2" Margin="0,9,450,0" Grid.Row="1">
                     <TextBlock x:Name="TitleLabel" Foreground="White"   FontSize="14" FontWeight="Bold" FontFamily="Segoe UI" VerticalAlignment="Center"/>
                     <TextBlock x:Name="DateLabel"  Foreground="#90CAF9" FontSize="12" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    <TextBlock x:Name="StatusLabel" Foreground="#FFB74D" FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                    <TextBlock x:Name="StatusLabel" Foreground="#FFB74D" FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center" Margin="14,0,0,0"
+                               Background="Transparent" Cursor="Hand" PointerReleased="StatusLabel_PointerReleased"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,0,0" Grid.Row="1">
                     <Button x:Name="OpenFolderBtn" Content="📁" Classes="tb" Background="#2E7D32" Margin="0,0,6,0" Padding="8,3" Click="OpenFolderBtn_Click"
