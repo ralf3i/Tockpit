@@ -863,17 +863,18 @@ namespace Tockpit
                 TimetableGrid.Children.Add(bg);
             }
 
-            int todayCol = workDays.FindIndex(d => d.Date == DateTime.Today);
-            if (todayCol >= 0)
+            // vergangene Tage hellgrau hinterlegen
+            for (int col = 0; col < 5; col++)
             {
-                var hi = new Border
+                if (workDays[col].Date >= DateTime.Today) continue;
+                var past = new Border
                 {
-                    Background = new SolidColorBrush(Color.FromArgb(12, 79, 142, 247)),
+                    Background = new SolidColorBrush(Color.FromArgb(20, 0, 0, 0)),
                     IsHitTestVisible = false
                 };
-                Grid.SetRow(hi, 1); Grid.SetColumn(hi, todayCol + 1);
-                Grid.SetRowSpan(hi, rowCount);
-                TimetableGrid.Children.Add(hi);
+                Grid.SetRow(past, 1); Grid.SetColumn(past, col + 1);
+                Grid.SetRowSpan(past, rowCount);
+                TimetableGrid.Children.Add(past);
             }
 
             AddOverlayBands(overlayTimes, startMin, rowCount, Grain);
@@ -1667,10 +1668,10 @@ namespace Tockpit
         }
 
         // Für das rote "!"-Dot auf dem Lehrstoff-Badge: gibt es für dieses Fach/diese
-        // Klasse (über die komplette Historie seit Schuljahresbeginn, nicht nur bis
-        // zum Datum dieser Stunde) mindestens eine Periode ohne eingetragenen Lehrstoff?
+        // Klasse bis einschließlich zum Tag dieser Stunde eine Periode ohne eingetragenen
+        // Lehrstoff? (Spätere Lücken markieren frühere Stunden nicht.)
         private bool HasMissingTopicForLesson(WebUntisLesson lesson)
-            => GetTopicHistoryForLesson(lesson).Any(t => !t.HasTopic);
+            => GetTopicHistoryForLesson(lesson).Any(t => !t.HasTopic && t.Date.Date <= lesson.ParsedDate.Date);
 
         // Komplette Lehrstoff-Historie seit Schuljahresbeginn für dieses Fach/diese
         // Klasse (für das Popup-Fenster bei Klick auf das Lehrstoff-Badge). Perioden
