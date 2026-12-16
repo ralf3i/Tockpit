@@ -2203,7 +2203,7 @@ namespace Tockpit
         private static string SanitizeFileName(string s) =>
             string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
-        // Dateiname ohne fremde Sonderzeichen (Altinbaş → Altinbas, Šimić → Simic); deutsche Umlaute und ß bleiben.
+        // Dateiname ohne fremde Sonderzeichen (Altinbaş → Altinbas, Šimić → Simic); deutsche Umlaute, ß und é bleiben.
         // Sonst Probleme mit Unicode-Normalisierung (NFC/NFD), ş vs. ș usw.
         private static string PhotoFileName(StudentInfo s) =>
             SanitizeLastName(FoldToAscii(s.LastName)) + "_" + FoldToAscii(s.FirstName.Trim()) + ".jpg";
@@ -2213,7 +2213,7 @@ namespace Tockpit
             var sb = new System.Text.StringBuilder();
             foreach (var ch in s.Normalize(System.Text.NormalizationForm.FormC))
             {
-                if ("äöüÄÖÜß".Contains(ch)) { sb.Append(ch); continue; }
+                if ("äöüÄÖÜßéÉ".Contains(ch)) { sb.Append(ch); continue; }
                 foreach (var c in ch.ToString().Normalize(System.Text.NormalizationForm.FormD))
                 {
                     if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
