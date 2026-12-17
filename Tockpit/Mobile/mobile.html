@@ -292,8 +292,8 @@
     $('sheet').classList.add('open');
   }
 
-  // Intelligenter Würfel wie am Laptop: anwesende Schüler, je weniger Bewertungen desto wahrscheinlicher
-  // (Gewicht halbiert sich je Bewertung mehr als das Minimum); nicht zweimal hintereinander derselbe.
+  // Intelligenter Würfel wie am Laptop: anwesende Schüler mit den wenigsten Bewertungen; mit Einstellung
+  // „Gewichteter Würfel“ alle, Gewicht halbiert sich je Bewertung mehr als das Minimum. Nicht zweimal hintereinander derselbe.
   let lastDiceId = null;
   function rollDice() {
     if (!state || !state.open) return;
@@ -301,6 +301,7 @@
     if (c.length === 0) return;
     if (c.length > 1 && lastDiceId !== null) c = c.filter(s => s.id !== lastDiceId);
     const min = Math.min(...c.map(s => s.count));
+    if (!state.weightedDice) c = c.filter(s => s.count === min);
     const w = c.map(s => Math.pow(0.5, s.count - min));
     let roll = Math.random() * w.reduce((a, b) => a + b, 0);
     let i = 0;

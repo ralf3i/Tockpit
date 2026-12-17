@@ -161,7 +161,7 @@
                 <Button x:Name="DiceBtn" Grid.Column="1" Content="🎲 Würfel" Classes="tb" Background="#6A1B9A"
                         Margin="10,0,0,0" Padding="10,3" FontSize="11" VerticalAlignment="Center"
                         Click="DiceBtn_Click"
-                        ToolTip.Tip="Intelligenter Würfel: wählt zufällig einen anwesenden Schüler – wer weniger Bewertungen hat, kommt eher dran"/>
+                        ToolTip.Tip="Intelligenter Würfel: wählt zufällig einen anwesenden Schüler mit möglichst wenigen Bewertungen (Einstellung „Gewichteter Würfel“)"/>
                 <ThemeVariantScope Grid.Column="2" RequestedThemeVariant="Dark" Margin="16,0,0,0" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                     <CheckBox x:Name="AutoArrangeCheck" Content="Automatisch anordnen" FontSize="11"

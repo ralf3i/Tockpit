@@ -23,6 +23,7 @@ namespace Tockpit
             SeatingExcelMaskHint.Text = ExcelPathMask.Help;
             MoodleUrlBox.Text = settings.MoodleUrl;
             PlusReasonsBox.Text = string.Join("\n", settings.PlusReasons);
+            WeightedDiceCheck.IsChecked = settings.WeightedDice;
             MinusReasonsBox.Text = string.Join("\n", settings.MinusReasons);
             ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
             MobileEnabledCheck.IsChecked = settings.MobileEnabled;
@@ -164,6 +165,7 @@ namespace Tockpit
             if (int.TryParse(MobileHttpsPortBox.Text, out int hport) && hport is >= 1024 and <= 65535 && hport != _settings.MobilePort)
                 _settings.MobileHttpsPort = hport;
             _settings.PlusReasons   = ReasonLines(PlusReasonsBox.Text);
+            _settings.WeightedDice  = WeightedDiceCheck.IsChecked == true;
             _settings.MinusReasons  = ReasonLines(MinusReasonsBox.Text);
             Close(true);
         }

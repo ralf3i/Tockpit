@@ -547,6 +547,7 @@ namespace Tockpit
                 SeatingExcelMask = _settings.SeatingExcelMask,
                 PlusReasons     = new List<string>(_settings.PlusReasons),
                 MinusReasons    = new List<string>(_settings.MinusReasons),
+                WeightedDice    = _settings.WeightedDice,
                 MobileEnabled   = _settings.MobileEnabled,
                 MobilePort      = _settings.MobilePort,
                 MobileToken     = _settings.MobileToken,
@@ -565,6 +566,7 @@ namespace Tockpit
                 _settings.SeatingExcelMask = settingsCopy.SeatingExcelMask;
                 _settings.PlusReasons     = settingsCopy.PlusReasons;
                 _settings.MinusReasons    = settingsCopy.MinusReasons;
+                _settings.WeightedDice    = settingsCopy.WeightedDice;
                 bool mobileChanged = _settings.MobileEnabled != settingsCopy.MobileEnabled
                     || _settings.MobilePort != settingsCopy.MobilePort || _settings.MobileToken != settingsCopy.MobileToken
                     || _settings.MobileHttps != settingsCopy.MobileHttps || _settings.MobileHttpsPort != settingsCopy.MobileHttpsPort;
@@ -1949,7 +1951,8 @@ namespace Tockpit
             globalPhotoFolder: GlobalPhotoFolder, dataDir: DataDir,
             excelPathMask: () => _settings.SeatingExcelMask,
             plusReasonOptions: () => _settings.PlusReasons,
-            minusReasonOptions: () => _settings.MinusReasons);
+            minusReasonOptions: () => _settings.MinusReasons,
+            weightedDice: () => _settings.WeightedDice);
             win.Closed += (s, e) => _seatingWindows.Remove(key);
             _seatingWindows[key] = win;
             WindowPlacement.Attach(win, "Sitzplan", this);
@@ -2127,6 +2130,9 @@ namespace Tockpit
         public int MobileHttpsPort { get; set; } = 5443;
         public List<string> PlusReasons { get; set; } = new() { "Gute Antwort", "Gute Frage", "Hilft anderen", "Aufgabe gut" };
         public List<string> MinusReasons { get; set; } = new() { "Kann nicht antworten", "Stört", "Spielt", "Handy", "Aufgabe mies" };
+        // Würfel im Sitzplan: true = gewichtet (weniger Bewertungen → höhere Chance),
+        // false = nur unter denen mit den wenigsten Bewertungen
+        public bool WeightedDice { get; set; } = false;
 
         private static readonly string _appDataDefault = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

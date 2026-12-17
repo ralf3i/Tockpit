@@ -204,6 +204,10 @@
                                 </Grid>
                                 <TextBlock Classes="hint-text"
                                            Text="Werden beim „+“ bzw. „−“ zur Auswahl angeboten. Der Grund wird als Kommentar in der Excel-Zelle gespeichert."/>
+                                <CheckBox x:Name="WeightedDiceCheck" Content="Gewichteter Würfel"
+                                          Foreground="{DynamicResource LabelFg}" FontSize="13" Margin="0,12,0,4"/>
+                                <TextBlock Classes="hint-text"
+                                           Text="Ein: Wer weniger Bewertungen hat, kommt eher dran – alle haben eine Chance. Aus: Der Würfel wählt nur unter denen mit den wenigsten Bewertungen."/>
                             </StackPanel>
                         </Border>
 

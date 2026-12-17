@@ -86,6 +86,7 @@ namespace Tockpit
         private readonly Func<string>? _excelPathMask;
         // liefern die Standard-Gründe für "+" bzw. "−" aus den Einstellungen
         private readonly Func<IReadOnlyList<string>>? _plusReasonOptions;
+        private readonly Func<bool>? _weightedDice;
         private readonly Func<IReadOnlyList<string>>? _minusReasonOptions;
         private string SeatingDir => Path.Combine(_dataDir, "Seating");
         private string PositionFile => Path.Combine(SeatingDir, _lessonKey + "_pos.json");
@@ -119,11 +120,13 @@ namespace Tockpit
                              string dataDir = "",
                              Func<string>? excelPathMask = null,
                              Func<IReadOnlyList<string>>? plusReasonOptions = null,
-                             Func<IReadOnlyList<string>>? minusReasonOptions = null)
+                             Func<IReadOnlyList<string>>? minusReasonOptions = null,
+                             Func<bool>? weightedDice = null)
         {
             InitializeComponent();
             _excelPathMask = excelPathMask;
             _plusReasonOptions = plusReasonOptions;
+            _weightedDice = weightedDice;
             _minusReasonOptions = minusReasonOptions;
             _lesson = allLessons.First();
             _students = students;
@@ -286,6 +289,7 @@ namespace Tockpit
             date = DateLabel.Text ?? "",
             plusReasons = _plusReasonOptions?.Invoke() ?? Array.Empty<string>(),
             minusReasons = _minusReasonOptions?.Invoke() ?? Array.Empty<string>(),
+            weightedDice = _weightedDice?.Invoke() == true,
             students = _students.Where(st => !_disabledStudents.Contains(st.Id)).Select(st => new
             {
                 id = st.Id,
@@ -1161,8 +1165,9 @@ namespace Tockpit
         }
 
         // ── Intelligenter Würfel ──────────────────────────────────────────────
-        // Zufällig ein anwesender Schüler, gewichtet nach Anzahl der Bewertungen (inkl. heute):
-        // wer die wenigsten hat, hat die größte Chance; jede Bewertung mehr halbiert sie.
+        // Zufällig ein anwesender Schüler nach Anzahl der Bewertungen (inkl. heute).
+        // Gewichtet (Einstellung): wer die wenigsten hat, hat die größte Chance; jede Bewertung mehr halbiert sie.
+        // Sonst (Standard): nur unter denen mit den wenigsten Bewertungen.
         // Der zuletzt gewürfelte kommt nicht direkt noch einmal dran (außer er ist der einzige).
         private readonly Random _dice = new();
         private int? _lastDiceId;
@@ -1177,6 +1182,7 @@ namespace Tockpit
             if (candidates.Count == 0) return;
             if (candidates.Count > 1 && _lastDiceId is int last) candidates.RemoveAll(c => c.Student.Id == last);
             int min = candidates.Min(c => c.Count);
+            if (_weightedDice?.Invoke() != true) candidates.RemoveAll(c => c.Count > min);
             var weights = candidates.Select(c => Math.Pow(0.5, c.Count - min)).ToList();
             double roll = _dice.NextDouble() * weights.Sum();
             int i = 0;
@@ -1523,11 +1529,11 @@ namespace Tockpit
 
         /// <summary>
         /// Anzahl der Einzelbewertungen einer Stunde: jede "+ …"/"− …"-Zeile zählt; ältere Werte ohne Gründe
-        /// zählen mindestens so viele, wie der Saldo hergibt; eine neutrale Bewertung (0) zählt als eine.
+        /// zählen mindestens so viele, wie der Saldo hergibt; eine neutrale Bewertung ("○ …" bzw. 0 ohne Gründe) zählt als eine.
         /// </summary>
         private static int RatingCount(int value, IEnumerable<string>? lines)
         {
-            int n = lines?.Count(l => l.TrimStart() is var t && (t.StartsWith("+") || t.StartsWith("−") || t.StartsWith("-"))) ?? 0;
+            int n = lines?.Count(l => l.TrimStart() is var t && (t.StartsWith("+") || t.StartsWith("−") || t.StartsWith("-") || t.StartsWith("○"))) ?? 0;
             return Math.Max(1, Math.Max(n, Math.Abs(value)));
         }
 
@@ -1588,6 +1594,10 @@ namespace Tockpit
         private void AddScore(int studentId, int delta, string reason)
         {
             if (!CanAdd(studentId, delta)) return;
+            // bisher nur neutral ohne Text (0, kein Kommentar) → als "○" festhalten, damit sie mitzählt
+            bool neutralOnly = _rated.Contains(studentId) && _scores.GetValueOrDefault(studentId) == 0
+                               && _reasons.GetValueOrDefault(studentId) is not { Count: > 0 };
+            if (neutralOnly) _reasons[studentId] = new List<string> { "○" };
             _rated.Add(studentId);
             _scores[studentId] = _scores.GetValueOrDefault(studentId) + delta;
             if (!_reasons.TryGetValue(studentId, out var list))
