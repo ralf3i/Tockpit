@@ -24,6 +24,7 @@ namespace Tockpit
             MoodleUrlBox.Text = settings.MoodleUrl;
             PlusReasonsBox.Text = string.Join("\n", settings.PlusReasons);
             WeightedDiceCheck.IsChecked = settings.WeightedDice;
+            WarnMissingExamsCheck.IsChecked = settings.WarnMissingExams;
             MinusReasonsBox.Text = string.Join("\n", settings.MinusReasons);
             ExcelDebugLogCheck.IsChecked = settings.ExcelDebugLog;
             MobileEnabledCheck.IsChecked = settings.MobileEnabled;
@@ -166,6 +167,7 @@ namespace Tockpit
                 _settings.MobileHttpsPort = hport;
             _settings.PlusReasons   = ReasonLines(PlusReasonsBox.Text);
             _settings.WeightedDice  = WeightedDiceCheck.IsChecked == true;
+            _settings.WarnMissingExams = WarnMissingExamsCheck.IsChecked == true;
             _settings.MinusReasons  = ReasonLines(MinusReasonsBox.Text);
             Close(true);
         }

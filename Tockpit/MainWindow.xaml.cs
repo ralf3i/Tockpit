@@ -548,6 +548,7 @@ namespace Tockpit
                 PlusReasons     = new List<string>(_settings.PlusReasons),
                 MinusReasons    = new List<string>(_settings.MinusReasons),
                 WeightedDice    = _settings.WeightedDice,
+                WarnMissingExams = _settings.WarnMissingExams,
                 MobileEnabled   = _settings.MobileEnabled,
                 MobilePort      = _settings.MobilePort,
                 MobileToken     = _settings.MobileToken,
@@ -567,6 +568,8 @@ namespace Tockpit
                 _settings.PlusReasons     = settingsCopy.PlusReasons;
                 _settings.MinusReasons    = settingsCopy.MinusReasons;
                 _settings.WeightedDice    = settingsCopy.WeightedDice;
+                bool warnExamsChanged = _settings.WarnMissingExams != settingsCopy.WarnMissingExams;
+                _settings.WarnMissingExams = settingsCopy.WarnMissingExams;
                 bool mobileChanged = _settings.MobileEnabled != settingsCopy.MobileEnabled
                     || _settings.MobilePort != settingsCopy.MobilePort || _settings.MobileToken != settingsCopy.MobileToken
                     || _settings.MobileHttps != settingsCopy.MobileHttps || _settings.MobileHttpsPort != settingsCopy.MobileHttpsPort;
@@ -580,6 +583,8 @@ namespace Tockpit
                 UpdateSettingsTooltip();
                 ThemeManager.Apply(_settings.Theme);
                 LoadWerkstaetteDirectory();
+                if (warnExamsChanged && _lastLoadedLessons.Count > 0)
+                    BuildTimetable(_lastLoadedLessons, _currentWeekStart);
             }
         }
 
@@ -906,7 +911,7 @@ namespace Tockpit
                     var subjectName    = first.Subjects.FirstOrDefault()?.Name;
                     var examForCard    = GetExamForLesson(first);
                     var moodleCourse   = FindMoodleCourse(first);
-                    var noExamRecorded = _examsLoaded && !HasAnyExamRecorded(first) && !IsExamExempt(subjectName);
+                    var noExamRecorded = _settings.WarnMissingExams && _examsLoaded && !HasAnyExamRecorded(first) && !IsExamExempt(subjectName);
                     var latestTopic    = GetLatestTopicForLesson(first);
                     var hasMissingTopic = latestTopic != null && HasMissingTopicForLesson(first);
                     var card = CreateLessonCard(group,
@@ -1231,7 +1236,7 @@ namespace Tockpit
             menuItem.Click += async (s, e) => await ConfigureExcelPathAsync(lesson);
             ctxMenu.Items.Add(menuItem);
             var rawSubjectName = lesson.Subjects.FirstOrDefault()?.Name;
-            if (!string.IsNullOrEmpty(rawSubjectName))
+            if (_settings.WarnMissingExams && !string.IsNullOrEmpty(rawSubjectName))
             {
                 var examExemptItem = new MenuItem
                 {
@@ -2110,6 +2115,9 @@ namespace Tockpit
 
         // Vergleich: Klassen/Lehrer, deren Belegtzeiten hinter dem Stundenplan angezeigt werden
         public List<UntisElement> OverlayElements { get; set; } = new();
+
+        // Rotes "!" auf der Stundenkarte, wenn für Klasse/Fach keine Prüfung eingetragen ist
+        public bool WarnMissingExams { get; set; } = false;
 
         // Fächer (Name wie in WebUntis, z.B. "Sprechstunde"), für die das rote "!"-Badge
         // "noch keine Prüfung eingetragen" unterdrückt wird — manche Fächer haben nie Prüfungen.

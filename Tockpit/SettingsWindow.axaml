@@ -184,6 +184,19 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Stundenplan -->
+                        <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
+                                Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Stundenplan" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TitleFg}" Margin="0,0,0,14"/>
+                                <CheckBox x:Name="WarnMissingExamsCheck" Content="Bei fehlenden Testterminen Warnhinweis anzeigen"
+                                          Foreground="{DynamicResource LabelFg}" FontSize="13" Margin="0,0,0,4"/>
+                                <TextBlock Classes="hint-text"
+                                           Text="Rotes „!“ auf der Stundenkarte, wenn für Klasse und Fach keine Prüfung eingetragen ist. Einzelne Fächer lassen sich per Rechtsklick auf die Karte ausnehmen."/>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Mitarbeit -->
                         <Border Background="{DynamicResource SectionBg}" CornerRadius="8"
                                 Padding="16,12" Margin="0,0,0,12">
